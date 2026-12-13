@@ -94,6 +94,24 @@ dl.kv dt{color:var(--mute)}dl.kv dd{margin:0;font-variant-numeric:tabular-nums;o
 
 .lbl{background:none;border:0;white-space:nowrap;font:italic 700 13px/1 -apple-system,system-ui,sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;width:0!important;height:0!important;pointer-events:none}
 .lbl span{display:block;transform:translate(-50%,-50%)}
+/* Terrain */
+.blbl span{color:#111;font-style:normal;font-size:12px;transform:translate(8px,-50%)}
+.notes{display:grid;gap:6px}
+.nt{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;border:1px solid var(--line);background:none;border-radius:12px;padding:8px 10px;min-height:48px}
+.nt .th{display:flex;gap:4px;flex:none}.nt img{width:40px;height:40px;object-fit:cover;border-radius:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;margin:10px 0}
+.ph{position:relative;border:0;padding:0;background:none;border-radius:10px;overflow:hidden;aspect-ratio:1}
+.ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph button{position:absolute;top:4px;right:4px;width:32px;height:32px;border-radius:50%;border:0;background:#000a;color:#fff;font-size:20px;line-height:1}
+textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);resize:vertical}
+.lab{display:block;font-weight:600;margin:6px 0 4px}
+.ntxt{white-space:pre-wrap;font-size:17px;margin:6px 0 10px}
+.guide .gis{display:flex;align-items:center;gap:8px}.guide .gis svg{flex:none;color:var(--gps)}
+.guide .gis>span{display:block}
+#pv{position:fixed;inset:0;z-index:1300;background:#000e;display:none;place-items:center;padding:calc(env(safe-area-inset-top) + 10px) 10px calc(env(safe-area-inset-bottom) + 10px)}
+#pv.open{display:grid}#pv img{max-width:100%;max-height:100%;object-fit:contain}
+#offBar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;display:none;margin:8px 0}#offBar div{height:100%;width:0;background:var(--gps)}
+.btn:disabled{opacity:.45}
 #demo{position:fixed;z-index:999;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 22px);background:var(--acc);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;display:none}
 </style>
 </head>
@@ -131,12 +149,27 @@ dl.kv dt{color:var(--mute)}dl.kv dd{margin:0;font-variant-numeric:tabular-nums;o
   <div class="stat"><b id="sN">0 parcelle</b><span id="sD">Aucune donnée chargée</span></div>
 
   <h3>Importer des parcelles</h3>
-  <p class="note" style="margin-top:0">Fichier GeoJSON exporté de QGIS. Les données restent sur ce téléphone : rien n'est envoyé sur Internet.</p>
+  <p class="note" style="margin-top:0">Fichiers GeoJSON exportés de QGIS : parcelles (polygones) et bornes ou points. Les données restent sur ce téléphone : rien n'est envoyé sur Internet.</p>
   <label for="fCrs">Système de coordonnées du fichier</label>
   <select id="fCrs"><option value="auto">Détection automatique</option><option value="4326">WGS84 (EPSG:4326)</option><option value="26191">Lambert Nord Maroc (EPSG:26191)</option><option value="26192">Lambert Sud Maroc (EPSG:26192)</option></select>
   <label class="chk"><input type="checkbox" id="fAdd"> Ajouter aux parcelles déjà chargées</label>
   <div class="row"><label class="btn pri" for="fIn" style="margin:0">Choisir un fichier…</label><input id="fIn" type="file" accept=".geojson,.json,application/json,application/geo+json" multiple hidden><button class="btn" id="bDemo">Charger la démo</button><button class="btn red" id="bClear">Tout effacer</button></div>
   <p class="note" id="fMsg"></p>
+
+  <h3>Notes de terrain</h3>
+  <p class="note" style="margin-top:0" id="nN">0 note</p>
+  <p class="note">Touchez une parcelle, une borne ou un point de la carte, puis « + Note / photo ». L'export produit un fichier ZIP : couche GeoJSON pour QGIS, tableau CSV et photos.</p>
+  <div class="row"><button class="btn pri" id="bExpN">Exporter les notes (ZIP)</button><button class="btn red" id="bClrN">Effacer les notes</button></div>
+
+  <h3>Hors connexion</h3>
+  <p class="note" style="margin-top:0">Avant de partir sur le terrain, cadrez la carte sur votre secteur puis téléchargez les images. Elles restent disponibles sans réseau.</p>
+  <label for="zmax">Zoom maximal téléchargé</label>
+  <select id="zmax"><option value="17">17 (rues, environ 1 m/pixel)</option><option value="18">18 (bâtiments, environ 0,6 m/pixel)</option><option value="19">19 (détail, environ 0,3 m/pixel)</option></select>
+  <p class="note" id="offInfo"></p>
+  <div id="offBar"><div></div></div>
+  <div class="row"><button class="btn pri" id="bOff">Télécharger la zone affichée</button><button class="btn" id="bOffClr">Vider les images</button></div>
+  <p class="note" id="offSto"></p>
+  <p class="note">Imagerie Esri : usage soumis aux conditions d'Esri. Sur iPhone, installez l'application sur l'écran d'accueil pour que les images ne soient pas effacées par Safari.</p>
 
   <h3>Système de travail</h3>
   <label for="zone">Zone Lambert (affichage des coordonnées et calculs)</label>
@@ -158,11 +191,14 @@ dl.kv dt{color:var(--mute)}dl.kv dd{margin:0;font-variant-numeric:tabular-nums;o
   <label class="chk"><input type="checkbox" id="vR"> Réquisitions (R)</label>
   <label class="chk"><input type="checkbox" id="vDA"> DA</label>
   <label class="chk"><input type="checkbox" id="vL"> Étiquettes des numéros (zoom rapproché)</label>
+  <label class="chk"><input type="checkbox" id="vB"> Bornes / points importés</label>
+  <label class="chk"><input type="checkbox" id="vN"> Notes de terrain</label>
 
   <h3>Préparer le fichier dans QGIS</h3>
   <ol>
    <li>Clic droit sur la couche <b>titre</b> → Exporter → Sauvegarder les entités sous…</li>
    <li>Format : <b>GeoJSON</b>. SCR : <b>EPSG:4326</b> ou laissez EPSG:26191.</li>
+   <li>Pour les bornes ou points : exportez une couche de points de la même façon (champ nom, borne ou numero pour le nom). Elle s'ajoute aux parcelles.</li>
    <li>Gardez les champs nature, numéro, indice, complément. Cochez « Exporter uniquement les entités sélectionnées » pour limiter la zone.</li>
    <li>Envoyez le fichier sur l'iPhone (AirDrop, mail, Fichiers), puis « Choisir un fichier… ».</li>
   </ol>
@@ -170,6 +206,7 @@ dl.kv dt{color:var(--mute)}dl.kv dd{margin:0;font-variant-numeric:tabular-nums;o
  </div>
 </div>
 
+<div id="pv" role="dialog" aria-label="Photo"><img alt=""></div>
 <div id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>

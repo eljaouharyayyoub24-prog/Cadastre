@@ -23,6 +23,11 @@ Application web installable sur iPhone (PWA) pour naviguer sur les titres foncie
 - GPS : position, précision, parcelle dans laquelle on se trouve, mode suivi.
 - Mesure de distances et de surfaces (planes, en Lambert).
 - Calage ΔX / ΔY pour aligner les parcelles sur l'image localement.
+- **Bornes / points** : import d'une couche de points GeoJSON (nom lu dans les champs nom, borne, numero, id…). Recherche par nom. Fiche avec X/Y, et avec le GPS : distance et **gisement en grades** depuis votre position, mis à jour en continu.
+- **Notes et photos de terrain** : sur une parcelle, une borne, un point touché ou votre position GPS. Les photos sont prises avec l'appareil ou choisies dans la galerie, puis réduites à 1600 px.
+- **Export des notes** (menu ☰) : un fichier ZIP avec `notes_terrain.geojson` (points en Lambert, à ouvrir dans QGIS), `notes_terrain.csv` et un dossier `photos/`.
+- **Export des sommets** d'une parcelle : CSV (Sommet;X;Y;Cote_m) ou DXF (polyligne, points et numéros des sommets, étiquette) pour AutoCAD, Covadis ou QGIS.
+- **Zone hors connexion** (menu ☰) : téléchargement des images satellite du secteur affiché (zoom maximal 17, 18 ou 19, plafonné à 6 000 images par opération).
 - Données conservées sur le téléphone (IndexedDB). Rien n'est envoyé sur un serveur.
 
 ## Mise en ligne (HTTPS obligatoire pour le GPS)
@@ -55,13 +60,12 @@ Si vous exportez une couche par nature (T.geojson, R.geojson, DA.geojson), le no
 - **Contenances et coordonnées** : elles sont calculées sur les polygones et restent indicatives. Elles ne remplacent ni la contenance du titre ni les coordonnées des PV de bornage.
 - **Numérotation des sommets** (S1…Sn) : c'est l'ordre géométrique du polygone, pas la désignation des bornes.
 - **GPS du téléphone** : précision de 3 à 10 m environ. Ce n'est pas un levé GNSS.
-- **Hors connexion** : l'application et les tuiles **déjà affichées** restent disponibles (jusqu'à environ 6 000 tuiles). Parcourez la zone en ligne avant de partir sur le terrain.
+- **Hors connexion** : l'application, les images déjà affichées et les zones téléchargées restent disponibles. Sur iPhone, installez l'application sur l'écran d'accueil : sinon Safari peut effacer les données d'un site inutilisé pendant plusieurs semaines.
+- **Sauvegarde** : notes et photos ne sont que sur le téléphone. Exportez-les régulièrement (ZIP).
 - **Imagerie Esri** : à utiliser dans le respect des conditions d'Esri. Pour un usage officiel, préférez l'orthophoto de l'Agence avec une URL XYZ personnalisée.
 - **Confidentialité** : faites valider par votre hiérarchie l'usage des données cadastrales sur appareil mobile.
 
 ## Évolutions possibles
 
 - Lecture directe d'un GeoPackage ou d'un shapefile.
-- Préchargement d'une zone de tuiles pour le hors-connexion, si la licence le permet.
-- Saisie de notes et photos de terrain par parcelle, avec export.
 - Version native iOS (Swift / MapKit) une fois le besoin validé.

@@ -7,7 +7,7 @@ const COL = { T: '#2b3cff', R: '#e8251a', DA: '#f08c00', '?': '#7a7f87' };
 const NAT = { T: 'Titre foncier', R: 'Réquisition', DA: 'DA', '?': 'Nature non renseignée' };
 
 /* ---------- Réglages ---------- */
-const DEF = { zone: 26191, dx: 0, dy: 0, base: 'esri', curl: '', vT: true, vR: true, vDA: true, vL: true, view: null, filt: '*' };
+const DEF = { zone: 26191, dx: 0, dy: 0, base: 'esri', curl: '', vT: true, vR: true, vDA: true, vL: true, vB: true, vN: true, zmax: 19, view: null, filt: '*' };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem('cad-set') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('cad-set', JSON.stringify(S)); } catch (e) {} };
@@ -37,11 +37,13 @@ setBase();
 if (S.view) map.setView(S.view.c, S.view.z);
 map.on('moveend', () => { S.view = { c: [map.getCenter().lat, map.getCenter().lng], z: map.getZoom() }; save(); });
 
-const gParc = L.layerGroup().addTo(map), gLbl = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map), gMes = L.layerGroup().addTo(map), gPt = L.layerGroup().addTo(map), gGps = L.layerGroup().addTo(map);
+const gParc = L.layerGroup().addTo(map), gLbl = L.layerGroup().addTo(map), gSel = L.layerGroup().addTo(map), gMes = L.layerGroup().addTo(map), gPt = L.layerGroup().addTo(map), gGps = L.layerGroup().addTo(map), gB = L.layerGroup().addTo(map), gN = L.layerGroup().addTo(map);
 
 /* ---------- Données ---------- */
 // Parcelle : { nat, num, ind, cpl, lab, props, polys:[[[ [x,y],... ], trous...]], bb:[minx,miny,maxx,maxy], area, per, c:[x,y] }  (Lambert, zone S.zone)
 let P = [], isDemo = false;
+// Bornes / points : { x, y, name, props } ; Notes : { id, t, txt, x, y, par, photos:[{b:ArrayBuffer, ty}] }
+let B = [], N = [];
 const toLL = (x, y) => { const g = LZ.inv(x + (+S.dx || 0), y + (+S.dy || 0)); return [g[1], g[0]]; };
 const toXY = (lat, lng) => LZ.fwd(lng, lat);
 
@@ -99,16 +101,27 @@ function parseGeoJSON(gj, fname) {
   if ((crs === 26191 || crs === 26192) && crs !== S.zone) { S.zone = crs; LZ = Lambert.make(crs); $('#zone').value = crs; save(); }
   const conv = crs === 4326 ? (c => LZ.fwd(c[0], c[1])) : (c => [c[0], c[1]]);
   const hm = /^(T|R|DA)(?:[^A-Z]|$)/i.exec(fname || ''); const hint = hm ? hm[1].toUpperCase() : null;
-  const out = []; let skip = 0;
+  const out = [], pts = []; let skip = 0;
   for (const f of feats) {
     const g = f.geometry; if (!g) { skip++; continue; }
+    if (g.type === 'Point' || g.type === 'MultiPoint') {
+      const list = g.type === 'Point' ? [g.coordinates] : g.coordinates, pr = f.properties || {};
+      list.forEach((c, i) => { const [x, y] = conv(c); if (isFinite(x) && isFinite(y)) pts.push({ x, y, name: ptName(pr) + (list.length > 1 ? '.' + (i + 1) : ''), props: pr }); });
+      continue;
+    }
     const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : null;
     if (!polys) { skip++; continue; }
     const a = attrs(f.properties || {}, hint);
     const p = finish({ ...a, props: f.properties || {}, polys: polys.map(pl => pl.map(r => r.map(conv))) });
     if (p.polys.length) out.push(p); else skip++;
   }
-  return { out, skip, crs };
+  return { out, pts, skip, crs };
+}
+const PKEYS = ['nom', 'name', 'borne', 'numborne', 'numero', 'num', 'id', 'label', 'etiquette', 'code', 'point', 'matricule', 'reference', 'ref'];
+function ptName(pr) {
+  const m = {}; for (const k in pr) m[norm(k)] = pr[k];
+  for (const k of PKEYS) if (m[k] != null && String(m[k]).trim() !== '') return String(m[k]).trim().replace(/\.0+$/, '');
+  return 'Point';
 }
 
 /* ---------- Démo (parcelles fictives) ---------- */
@@ -134,15 +147,19 @@ function drawAll() {
     llCache.set(f, ll);
     L.polygon(ll, { renderer: rend, interactive: false, color: COL[f.nat], weight: 1.6, fillColor: COL[f.nat], fillOpacity: 0.06 }).addTo(gParc);
   }
-  drawLabels(); stat();
+  drawPts(); drawLabels(); stat();
   $('#demo').style.display = isDemo ? 'block' : 'none';
   if (sel) highlight(sel, false);
 }
+function drawPts() {
+  gB.clearLayers(); gN.clearLayers();
+  if (S.vB) for (const p of B) L.circleMarker(toLL(p.x, p.y), { renderer: rend, interactive: false, radius: 4.5, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(gB);
+  if (S.vN) for (const n of N) L.circleMarker(toLL(n.x, n.y), { renderer: rend, interactive: false, radius: 7, color: '#fff', weight: 2.5, fillColor: '#ff6d00', fillOpacity: 1 }).addTo(gN);
+}
 function drawLabels() {
   gLbl.clearLayers();
-  if (!S.vL || map.getZoom() < 17) return;
   const b = map.getBounds(); let n = 0;
-  for (const f of P) {
+  if (S.vL && map.getZoom() >= 17) for (const f of P) {
     if (!visible(f)) continue;
     const ll = toLL(f.c[0], f.c[1]);
     if (!b.contains(ll)) continue;
@@ -151,6 +168,21 @@ function drawLabels() {
     if (++n > 300) break;
     L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl', html: `<span style="color:${COL[f.nat]}">${esc(f.lab)}</span>`, iconSize: null }) }).addTo(gLbl);
   }
+  if (S.vB && map.getZoom() >= 18) {
+    let k = 0;
+    for (const p of B) {
+      const ll = toLL(p.x, p.y); if (!b.contains(ll)) continue; if (++k > 300) break;
+      L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl blbl', html: `<span>${esc(p.name)}</span>`, iconSize: null }) }).addTo(gLbl);
+    }
+  }
+}
+// élément ponctuel le plus proche du toucher (notes puis bornes), dans un rayon de 16 px
+function nearPt(latlng) {
+  const c = map.latLngToContainerPoint(latlng); let best = null, bd = 16;
+  const test = (list, kind) => { for (const o of list) { const p = map.latLngToContainerPoint(toLL(o.x, o.y)), d = Math.hypot(p.x - c.x, p.y - c.y); if (d < bd) { bd = d; best = { kind, o }; } } };
+  if (S.vB) test(B, 'b');
+  if (S.vN) test(N, 'n');
+  return best;
 }
 map.on('moveend zoomend', drawLabels);
 
@@ -159,7 +191,11 @@ function bboxLL(list) {
   for (const f of list) { const p = [toLL(f.bb[0], f.bb[1]), toLL(f.bb[2], f.bb[3])]; b = b ? b.extend(p) : L.latLngBounds(p); }
   return b;
 }
-function fitAll() { const v = P.filter(visible); if (!v.length) return toast('Aucune parcelle chargée'); map.fitBounds(bboxLL(v), { padding: [30, 30] }); }
+function fitAll() {
+  const v = P.filter(visible), pb = B.map(p => ({ bb: [p.x, p.y, p.x, p.y] }));
+  if (!v.length && !pb.length) return toast('Aucune donnée chargée');
+  map.fitBounds(bboxLL(v.concat(pb)), { padding: [30, 30], maxZoom: 19 });
+}
 
 /* ---------- Fiche ---------- */
 const sheet = $('#sheet'), sc = $('#sc');
@@ -202,7 +238,9 @@ function showParcel(f, pt) {
       <div><b>${fmt(f.per, 1)} m</b><span>Périmètre</span></div>
       <div><b>${ring.length}</b><span>Sommets</span></div>${dist}
     </div>
-    <div class="row">${navLinks(cLL[0], cLL[1])}<button class="btn" data-copy="coords">Copier les sommets</button></div>
+    <div class="row">${navLinks(cLL[0], cLL[1])}<button class="btn pri" data-note>+ Note / photo</button></div>
+    <div class="row"><button class="btn" data-copy="coords">Copier les sommets</button><button class="btn" data-exp="csv">Exporter CSV</button><button class="btn" data-exp="dxf">Exporter DXF</button></div>
+    ${notesHTML(N.filter(n => n.par === f.lab))}
     ${pt ? `<details open><summary>Point touché</summary>${coordsHTML(pt[0], pt[1])}</details>` : ''}
     <details><summary>Sommets (${esc(LZ.name)})</summary>
       <table><thead><tr><th>Sommet</th><th>X (m)</th><th>Y (m)</th><th>Côté (m)</th></tr></thead><tbody>
@@ -214,14 +252,19 @@ function showParcel(f, pt) {
     <p class="note">Valeurs calculées sur le polygone, à titre indicatif.</p>
     <div class="row"><button class="btn" data-close>Fermer</button></div>`);
   sc.querySelector('[data-copy]').onclick = () => copy(`${f.lab}\n` + ring.map((c, i) => `S${i + 1}\t${c[0].toFixed(2)}\t${c[1].toFixed(2)}`).join('\n'));
+  sc.querySelector('[data-exp=csv]').onclick = () => expCSV(f);
+  sc.querySelector('[data-exp=dxf]').onclick = () => expDXF(f);
+  sc.querySelector('[data-note]').onclick = () => noteEditor({ par: f.lab, x: pt ? pt[0] : f.c[0], y: pt ? pt[1] : f.c[1], back: () => showParcel(f, pt) });
+  bindNotes(() => showParcel(f, pt));
 }
 
 function showPoint(x, y, latlng) {
   sheetMode = 'point'; sel = null; gSel.clearLayers(); gPt.clearLayers();
   L.circleMarker(latlng, { radius: 7, color: '#fff', weight: 2, fillColor: '#111', fillOpacity: 1 }).addTo(gPt);
   openSheet(`<h2>Point</h2><p class="sub">Hors des parcelles chargées</p>${coordsHTML(x, y)}
-    <div class="row"><button class="btn" data-copy>Copier X, Y</button>${navLinks(latlng.lat, latlng.lng)}<button class="btn" data-close>Fermer</button></div>`);
+    <div class="row"><button class="btn pri" data-note>+ Note / photo</button><button class="btn" data-copy>Copier X, Y</button>${navLinks(latlng.lat, latlng.lng)}<button class="btn" data-close>Fermer</button></div>`);
   sc.querySelector('[data-copy]').onclick = () => copy(`${x.toFixed(2)}\t${y.toFixed(2)}`);
+  sc.querySelector('[data-note]').onclick = () => noteEditor({ par: '', x, y, back: () => showPoint(x, y, latlng) });
 }
 sheet.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
 
@@ -230,7 +273,7 @@ const res = $('#res'), q = $('#q');
 function search() {
   const s = q.value.trim(); res.innerHTML = '';
   if (!s) return;
-  if (!P.length) { res.innerHTML = '<p>Aucune parcelle chargée. Ouvrez le menu pour importer un fichier.</p>'; return; }
+  if (!P.length && !B.length) { res.innerHTML = '<p>Aucune donnée chargée. Ouvrez le menu pour importer un fichier.</p>'; return; }
   const m = /^\s*(T|R|DA)?\s*[-.]?\s*(\d+)?\s*(?:\/\s*(\d*))?\s*(?:-\s*(\S+))?\s*$/i.exec(s);
   let hits;
   if (m && m[2]) {
@@ -242,11 +285,15 @@ function search() {
   }
   if (S.filt !== '*') hits = hits.filter(f => f.nat === S.filt);
   const tot = hits.length; hits = hits.slice(0, 50);
-  res.innerHTML = hits.length ? hits.map((f, i) => `<button role="option" data-i="${P.indexOf(f)}"><span>${tag(f.nat)} <span class="n">${esc(f.lab)}</span></span><small>${fmt(f.area, 0)} m²</small></button>`).join('') + (tot > 50 ? `<p>${tot - 50} autres résultats, précisez la recherche.</p>` : '') : '<p>Aucun résultat.</p>';
+  const ns = norm(s), bh = S.vB ? B.filter(p => norm(p.name).startsWith(ns) || norm(p.name).includes(ns)).slice(0, 20) : [];
+  res.innerHTML = (hits.length || bh.length) ? hits.map((f, i) => `<button role="option" data-i="${P.indexOf(f)}"><span>${tag(f.nat)} <span class="n">${esc(f.lab)}</span></span><small>${fmt(f.area, 0)} m²</small></button>`).join('') + bh.map(p => `<button role="option" data-b="${B.indexOf(p)}"><span><span class="tag" style="background:#111">B</span> <span class="n">${esc(p.name)}</span></span><small>Borne / point</small></button>`).join('') + (tot > 50 ? `<p>${tot - 50} autres résultats, précisez la recherche.</p>` : '') : '<p>Aucun résultat.</p>';
 }
 q.addEventListener('input', search);
 $('#sf').addEventListener('submit', e => { e.preventDefault(); const b = res.querySelector('button'); if (b) b.click(); });
-res.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (!b) return; const f = P[+b.dataset.i]; res.innerHTML = ''; q.blur(); showParcel(f); });
+res.addEventListener('click', e => {
+  const b = e.target.closest('button[data-i],button[data-b]'); if (!b) return; res.innerHTML = ''; q.blur();
+  if (b.dataset.b != null) { const p = B[+b.dataset.b]; map.setView(toLL(p.x, p.y), Math.max(map.getZoom(), 19)); showBorne(p); } else showParcel(P[+b.dataset.i]);
+});
 document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { S.filt = c.dataset.n; save(); document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === c)); search(); }));
 document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.n === S.filt));
 
@@ -255,6 +302,8 @@ map.on('click', e => {
   res.innerHTML = '';
   const [x, y] = toXY(e.latlng.lat, e.latlng.lng);
   if (mes.on) return addMes(e.latlng, x, y);
+  const np = nearPt(e.latlng);
+  if (np) { gPt.clearLayers(); return np.kind === 'b' ? showBorne(np.o) : showNote(np.o); }
   // coordonnées du point en système des parcelles (sans calage)
   const px = x - (+S.dx || 0), py = y - (+S.dy || 0);
   const f = findAt(px, py);
@@ -285,6 +334,7 @@ function onPos(p) {
   else { gps.mk.setLatLng(ll); gps.ci.setLatLng(ll).setRadius(acc); }
   if (gps.follow) map.setView(ll, firstFix ? Math.max(map.getZoom(), 18) : map.getZoom(), { animate: !firstFix });
   if (firstFix || sheetMode === 'gps') showGps();
+  else if (sheetMode === 'borne' && cur) { const g = $('#gd'); if (g) g.innerHTML = guide(cur.x, cur.y); }
   firstFix = false;
 }
 function showGps() {
@@ -293,10 +343,11 @@ function showGps() {
   sheetMode = 'gps';
   openSheet(`<h2>Ma position</h2><p class="sub">Précision ± ${fmt(gps.acc, 0)} m · ${f ? 'dans ' + esc(f.lab) : 'hors des parcelles chargées'}</p>
     ${coordsHTML(px, py)}
-    <div class="row">${f ? `<button class="btn pri" data-open="${P.indexOf(f)}">Fiche ${esc(f.lab)}</button>` : ''}<button class="btn" data-copy>Copier X, Y</button><button class="btn" data-close>Fermer</button></div>
+    <div class="row">${f ? `<button class="btn pri" data-open="${P.indexOf(f)}">Fiche ${esc(f.lab)}</button>` : ''}<button class="btn" data-note>+ Note / photo ici</button><button class="btn" data-copy>Copier X, Y</button><button class="btn" data-close>Fermer</button></div>
     <p class="note">Précision d'un GPS de téléphone : quelques mètres. Ne remplace pas un levé GNSS.</p>`);
   sc.querySelector('[data-copy]').onclick = () => copy(`${px.toFixed(2)}\t${py.toFixed(2)}`);
   const o = sc.querySelector('[data-open]'); if (o) o.onclick = () => showParcel(P[+o.dataset.open], [px, py]);
+  sc.querySelector('[data-note]').onclick = () => noteEditor({ par: f ? f.lab : '', x: px, y: py, back: showGps });
 }
 
 /* ---------- Mesure ---------- */
@@ -335,51 +386,310 @@ const panel = $('#panel');
 function stat() {
   const c = { T: 0, R: 0, DA: 0, '?': 0 }; P.forEach(f => c[f.nat]++);
   $('#sN').textContent = `${P.length.toLocaleString('fr-FR')} parcelle${P.length > 1 ? 's' : ''}`;
-  $('#sD').textContent = P.length ? `${c.T} T · ${c.R} R · ${c.DA} DA${c['?'] ? ' · ' + c['?'] + ' sans nature' : ''}${isDemo ? ' · données de démonstration fictives' : ''}` : 'Aucune donnée chargée';
+  $('#sD').textContent = (P.length ? `${c.T} T · ${c.R} R · ${c.DA} DA${c['?'] ? ' · ' + c['?'] + ' sans nature' : ''}` : 'Aucune parcelle') + ` · ${B.length} borne(s) / point(s) · ${N.length} note(s)` + (isDemo ? ' · données de démonstration fictives' : '');
+  const nn = $('#nN'); if (nn) nn.textContent = `${N.length} note(s), ${N.reduce((s, n) => s + n.photos.length, 0)} photo(s)`;
 }
 function syncForm() {
   $('#zone').value = S.zone; $('#dx').value = S.dx; $('#dy').value = S.dy; $('#base').value = S.base; $('#curl').value = S.curl;
-  ['vT', 'vR', 'vDA', 'vL'].forEach(k => $('#' + k).checked = !!S[k]);
+  ['vT', 'vR', 'vDA', 'vL', 'vB', 'vN'].forEach(k => $('#' + k).checked = !!S[k]); $('#zmax').value = S.zmax;
 }
-$('#bMenu').onclick = () => { syncForm(); stat(); panel.classList.add('open'); };
+$('#bMenu').onclick = () => { syncForm(); stat(); panel.classList.add('open'); offEstimate(); offStorage(); };
+$('#bOff').onclick = offStart;
+$('#bOffClr').onclick = async () => { try { await caches.delete(TILES); } catch (e) {} offStorage(); toast('Images hors connexion supprimées'); };
+$('#bExpN').onclick = exportNotes;
+$('#bClrN').onclick = async () => { const b = $('#bClrN'); if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer : effacer toutes les notes'; setTimeout(() => { b.textContent = 'Effacer les notes'; delete b.dataset.sure; }, 4000); return; } N = []; await saveNotes(); drawPts(); b.textContent = 'Effacer les notes'; delete b.dataset.sure; toast('Notes effacées'); };
+$('#base').addEventListener('change', offEstimate);
 $('#bClose').onclick = () => { panel.classList.remove('open'); drawAll(); };
 $('#zone').onchange = e => {
   const nz = +e.target.value; if (nz === S.zone) return;
   // reprojeter les données dans la nouvelle zone
   const nl = Lambert.make(nz);
-  P = P.map(f => finish({ ...f, polys: f.polys.map(p => p.map(r => r.map(c => { const g = LZ.inv(c[0], c[1]); return nl.fwd(g[0], g[1]); }))) }));
+  const rp = (x, y) => { const g = LZ.inv(x, y); return nl.fwd(g[0], g[1]); };
+  P = P.map(f => finish({ ...f, polys: f.polys.map(p => p.map(r => r.map(c => rp(c[0], c[1])))) }));
+  B.forEach(p => { [p.x, p.y] = rp(p.x, p.y); }); N.forEach(n => { [n.x, n.y] = rp(n.x, n.y); }); saveNotes();
   S.zone = nz; LZ = nl; save(); persist(); toast('Zone : ' + LZ.name);
 };
 ['dx', 'dy'].forEach(k => $('#' + k).oninput = e => { S[k] = parseFloat(String(e.target.value).replace(',', '.')) || 0; save(); });
 $('#bCal0').onclick = () => { S.dx = S.dy = 0; save(); syncForm(); toast('Calage remis à zéro'); };
 $('#base').onchange = e => { S.base = e.target.value; save(); setBase(); };
 $('#curl').onchange = e => { S.curl = e.target.value.trim(); save(); if (S.base === 'custom') setBase(); };
-['vT', 'vR', 'vDA', 'vL'].forEach(k => $('#' + k).onchange = e => { S[k] = e.target.checked; save(); });
+['vT', 'vR', 'vDA', 'vL', 'vB', 'vN'].forEach(k => $('#' + k).onchange = e => { S[k] = e.target.checked; save(); });
+$('#zmax').onchange = e => { S.zmax = +e.target.value; save(); offEstimate(); };
 
 async function persist() {
-  try { await DB.set('parcels', { zone: S.zone, demo: isDemo, P: P.map(({ nat, num, ind, cpl, props, polys }) => ({ nat, num, ind, cpl, props, polys })) }); }
+  try { await DB.set('parcels', { zone: S.zone, demo: isDemo, P: P.map(({ nat, num, ind, cpl, props, polys }) => ({ nat, num, ind, cpl, props, polys })), B }); }
   catch (e) { toast('Stockage local indisponible : les données seront perdues à la fermeture'); }
 }
 $('#fIn').onchange = async e => {
   const files = [...e.target.files]; if (!files.length) return;
   const msg = $('#fMsg'); msg.textContent = 'Lecture…';
-  let add = [], skip = 0, err = [];
+  let add = [], addB = [], skip = 0, err = [];
   for (const file of files) {
-    try { const r = parseGeoJSON(JSON.parse(await file.text()), file.name); add = add.concat(r.out); skip += r.skip; }
+    try { const r = parseGeoJSON(JSON.parse(await file.text()), file.name); add = add.concat(r.out); addB = addB.concat(r.pts); skip += r.skip; }
     catch (x) { err.push(`${file.name} : ${x.message}`); }
   }
-  if ($('#fAdd').checked && !isDemo) P = P.concat(add); else P = add;
-  isDemo = false; e.target.value = '';
+  // Ajouter : on complète. Sinon : chaque type présent dans le fichier (parcelles, points) remplace l'existant du même type.
+  if (isDemo && (add.length || addB.length)) { P = []; B = []; }
+  if ($('#fAdd').checked) { P = P.concat(add); B = B.concat(addB); }
+  else { if (add.length) P = add; if (addB.length) B = addB; }
+  if (add.length || addB.length) isDemo = false; e.target.value = '';
   const noNum = add.filter(f => !f.num).length;
-  msg.textContent = `${add.length} parcelle(s) importée(s)` + (skip ? `, ${skip} entité(s) ignorée(s) (non polygonales)` : '') + (noNum ? `. ${noNum} sans numéro reconnu : vérifiez les noms de champs (nature, numero, indice).` : '.') + (err.length ? ' Erreurs : ' + err.join(' ; ') : '');
-  await persist(); stat(); drawAll(); if (add.length) { panel.classList.remove('open'); fitAll(); }
+  msg.textContent = `${add.length} parcelle(s) et ${addB.length} borne(s) / point(s) importé(s)` + (skip ? `, ${skip} entité(s) ignorée(s) (lignes)` : '') + (noNum ? `. ${noNum} parcelle(s) sans numéro reconnu : vérifiez les noms de champs (nature, numero, indice).` : '.') + (err.length ? ' Erreurs : ' + err.join(' ; ') : '');
+  await persist(); stat(); drawAll(); if (add.length || addB.length) { panel.classList.remove('open'); fitAll(); }
 };
-$('#bDemo').onclick = async () => { P = demo(); isDemo = true; if (S.zone !== 26191) { S.zone = 26191; LZ = Lambert.make(26191); save(); syncForm(); } await persist(); panel.classList.remove('open'); drawAll(); fitAll(); };
+$('#bDemo').onclick = async () => { P = demo(); B = demoB(); isDemo = true; if (S.zone !== 26191) { S.zone = 26191; LZ = Lambert.make(26191); save(); syncForm(); } await persist(); panel.classList.remove('open'); drawAll(); fitAll(); };
 $('#bClear').onclick = () => {
   const b = $('#bClear');
-  if (b.dataset.sure) { P = []; isDemo = false; persist(); stat(); drawAll(); closeSheet(); b.textContent = 'Tout effacer'; delete b.dataset.sure; toast('Données effacées'); }
+  if (b.dataset.sure) { P = []; B = []; isDemo = false; persist(); stat(); drawAll(); closeSheet(); b.textContent = 'Tout effacer'; delete b.dataset.sure; toast('Données effacées'); }
   else { b.dataset.sure = 1; b.textContent = 'Confirmer l\'effacement'; setTimeout(() => { b.textContent = 'Tout effacer'; delete b.dataset.sure; }, 4000); }
 };
+
+/* ---------- Bornes / points ---------- */
+function demoB() {
+  // bornes fictives aux sommets des deux premières parcelles de démo
+  const out = []; let k = 1;
+  for (const f of P.slice(0, 2)) for (const c of f.polys[0][0]) {
+    if (out.some(o => Math.hypot(o.x - c[0], o.y - c[1]) < 0.01)) continue;
+    out.push({ x: c[0], y: c[1], name: 'B' + k, props: { nom: 'B' + k, source: 'démo fictive' } }); k++;
+  }
+  return out;
+}
+const GR = 200 / Math.PI;
+function guide(x, y) {
+  if (!gps.pos) return '<p class="note">Activez le GPS pour afficher la distance et le gisement depuis votre position.</p>';
+  const mx = gps.xy[0] - (+S.dx || 0), my = gps.xy[1] - (+S.dy || 0), dx = x - mx, dy = y - my;
+  const d = Math.hypot(dx, dy); let g = Math.atan2(dx, dy) * GR; if (g < 0) g += 400;
+  const arrow = `<svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true" style="transform:rotate(${(g * 0.9).toFixed(1)}deg)"><path d="M20 3 31 34 20 27 9 34Z" fill="currentColor"/></svg>`;
+  return `<div class="big guide"><div><b>${d < 1000 ? fmt(d, 1) + ' m' : fmt(d / 1000, 2) + ' km'}</b><span>Distance depuis ma position (± ${fmt(gps.acc, 0)} m)</span></div><div class="gis">${arrow}<span><b>${fmt(g, 2)} gr</b><span>Gisement (nord du quadrillage)</span></span></div></div>`;
+}
+function showBorne(p) {
+  sheetMode = 'borne'; sel = null; gSel.clearLayers(); gPt.clearLayers(); cur = p;
+  const ll = toLL(p.x, p.y), f = findAt(p.x, p.y);
+  L.circleMarker(ll, { radius: 10, color: '#ffeb3b', weight: 4, fill: false, interactive: false }).addTo(gPt);
+  const extra = Object.entries(p.props || {}).filter(([k, v]) => v != null && v !== '').slice(0, 30);
+  openSheet(`<h2><span class="tag" style="background:#111">B</span> ${esc(p.name)}</h2>
+    <p class="sub">Borne / point importé${f ? ' · dans ' + esc(f.lab) : ''}</p>
+    ${coordsHTML(p.x, p.y)}<div id="gd">${guide(p.x, p.y)}</div>
+    <div class="row">${navLinks(ll[0], ll[1])}<button class="btn" data-copy>Copier X, Y</button><button class="btn pri" data-note>+ Note / photo</button></div>
+    ${notesHTML(N.filter(n => n.bor === p.name))}
+    ${extra.length ? `<details><summary>Attributs</summary><dl class="kv">${extra.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></details>` : ''}
+    <div class="row"><button class="btn" data-close>Fermer</button></div>`);
+  sc.querySelector('[data-copy]').onclick = () => copy(`${p.name}\t${p.x.toFixed(2)}\t${p.y.toFixed(2)}`);
+  sc.querySelector('[data-note]').onclick = () => noteEditor({ par: f ? f.lab : '', bor: p.name, x: p.x, y: p.y, back: () => showBorne(p) });
+  bindNotes(() => showBorne(p));
+}
+let cur = null;
+
+/* ---------- Notes et photos de terrain ---------- */
+const pad = n => String(n).padStart(2, '0');
+const now = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const purl = new WeakMap();
+const phURL = ph => { if (!purl.has(ph)) purl.set(ph, URL.createObjectURL(new Blob([ph.b], { type: ph.ty || 'image/jpeg' }))); return purl.get(ph); };
+async function saveNotes() { try { await DB.set('notes', N); } catch (e) { toast('Enregistrement des notes impossible sur cet appareil'); } stat(); }
+function notesHTML(list) {
+  if (!list.length) return '';
+  return `<details open><summary>Notes de terrain (${list.length})</summary><div class="notes">${list.map(n => `<button class="nt" data-nid="${esc(n.id)}"><span><b>${esc(n.t)}</b> ${esc((n.txt || '').slice(0, 90)) || '<i>(sans texte)</i>'}</span><span class="th">${n.photos.slice(0, 3).map(ph => `<img src="${phURL(ph)}" alt="">`).join('')}</span></button>`).join('')}</div></details>`;
+}
+function bindNotes(back) { sc.querySelectorAll('[data-nid]').forEach(b => b.onclick = () => showNote(N.find(n => n.id === b.dataset.nid), back)); }
+function showNote(n, back) {
+  if (!n) return;
+  sheetMode = 'note'; sel = null; gSel.clearLayers(); gPt.clearLayers();
+  const ll = toLL(n.x, n.y);
+  L.circleMarker(ll, { radius: 11, color: '#ffeb3b', weight: 4, fill: false, interactive: false }).addTo(gPt);
+  openSheet(`<h2>Note de terrain</h2><p class="sub">${esc(n.t)}${n.par ? ' · ' + esc(n.par) : ''}${n.bor ? ' · borne ' + esc(n.bor) : ''}${n.gps ? ' · position GPS' : ''}</p>
+    ${n.txt ? `<p class="ntxt">${esc(n.txt)}</p>` : ''}
+    ${n.photos.length ? `<div class="grid">${n.photos.map((ph, i) => `<button class="ph" data-ph="${i}"><img src="${phURL(ph)}" alt="Photo ${i + 1}"></button>`).join('')}</div>` : ''}
+    ${coordsHTML(n.x, n.y)}
+    <div class="row"><button class="btn pri" data-a="edit">Modifier</button><button class="btn red" data-a="del">Supprimer</button>${back ? '<button class="btn" data-a="back">Retour</button>' : ''}<button class="btn" data-close>Fermer</button></div>`);
+  sc.querySelectorAll('[data-ph]').forEach(b => b.onclick = () => viewer(phURL(n.photos[+b.dataset.ph])));
+  sc.querySelector('[data-a=edit]').onclick = () => noteEditor({ note: n, back: () => showNote(n, back) });
+  const bb = sc.querySelector('[data-a=back]'); if (bb) bb.onclick = back;
+  const del = sc.querySelector('[data-a=del]');
+  del.onclick = async () => {
+    if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = 'Confirmer la suppression'; return; }
+    N = N.filter(o => o !== n); await saveNotes(); drawPts(); back ? back() : closeSheet(); toast('Note supprimée');
+  };
+}
+async function shrink(file) {
+  try {
+    const url = URL.createObjectURL(file), img = new Image(); img.src = url; await img.decode();
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.naturalWidth * k); cv.height = Math.round(img.naturalHeight * k);
+    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.82));
+    return { b: await blob.arrayBuffer(), ty: 'image/jpeg' };
+  } catch (e) { return { b: await file.arrayBuffer(), ty: file.type || 'image/jpeg' }; }
+}
+function noteEditor(o) {
+  const n = o.note, ph = n ? n.photos.slice() : [];
+  let x = n ? n.x : o.x, y = n ? n.y : o.y, useGps = n ? !!n.gps : false;
+  sheetMode = 'edit';
+  const render = () => {
+    openSheet(`<h2>${n ? 'Modifier la note' : 'Nouvelle note'}</h2><p class="sub">${esc((n ? n.par : o.par) || 'Hors parcelle')}${(n ? n.bor : o.bor) ? ' · borne ' + esc(n ? n.bor : o.bor) : ''}</p>
+      <label class="lab" for="nTxt">Observation</label>
+      <textarea id="nTxt" rows="4" placeholder="Constat, borne retrouvée ou manquante, clôture, construction, déclaration…">${esc(n ? n.txt : (o.draft || ''))}</textarea>
+      <div class="row"><label class="btn" for="nCam">Prendre une photo</label><label class="btn" for="nGal">Galerie</label>
+        <input id="nCam" type="file" accept="image/*" capture="environment" hidden><input id="nGal" type="file" accept="image/*" multiple hidden></div>
+      <div class="grid" id="nPh">${ph.map((p, i) => `<div class="ph"><img src="${phURL(p)}" alt=""><button data-rm="${i}" aria-label="Retirer la photo">×</button></div>`).join('')}</div>
+      <p class="note">Position : X ${fmt(x)} · Y ${fmt(y)}${useGps ? ' (GPS)' : ''}</p>
+      ${gps.pos ? '<div class="row"><button class="btn" data-a="gps">Placer à ma position GPS</button></div>' : ''}
+      <div class="row"><button class="btn pri" data-a="ok">Enregistrer</button><button class="btn" data-a="cancel">Annuler</button></div>`);
+    const txt = $('#nTxt');
+    const add = async e => { o.draft = txt.value; if (n) n._draft = txt.value; for (const f of e.target.files) ph.push(await shrink(f)); render(); if (n) $('#nTxt').value = n._draft; };
+    $('#nCam').onchange = add; $('#nGal').onchange = add;
+    sc.querySelectorAll('[data-rm]').forEach(b => b.onclick = () => { o.draft = txt.value; if (n) n._draft = txt.value; ph.splice(+b.dataset.rm, 1); render(); if (n) $('#nTxt').value = n._draft; });
+    const g = sc.querySelector('[data-a=gps]');
+    if (g) g.onclick = () => { o.draft = txt.value; if (n) n._draft = txt.value; x = gps.xy[0] - (+S.dx || 0); y = gps.xy[1] - (+S.dy || 0); useGps = true; render(); if (n) $('#nTxt').value = n._draft; };
+    sc.querySelector('[data-a=cancel]').onclick = () => { if (n) delete n._draft; o.back ? o.back() : closeSheet(); };
+    sc.querySelector('[data-a=ok]').onclick = async () => {
+      const t = $('#nTxt').value.trim();
+      if (!t && !ph.length) return toast('Ajoutez un texte ou une photo');
+      if (n) { n.txt = t; n.photos = ph; n.x = x; n.y = y; n.gps = useGps; delete n._draft; }
+      else N.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), t: now(), txt: t, x, y, gps: useGps, par: o.par || '', bor: o.bor || '', photos: ph });
+      await saveNotes(); drawPts(); toast('Note enregistrée'); o.back ? o.back() : closeSheet();
+    };
+  };
+  render();
+}
+const pv = $('#pv');
+function viewer(src) { pv.querySelector('img').src = src; pv.classList.add('open'); }
+pv.onclick = () => pv.classList.remove('open');
+
+/* ---------- Exports ---------- */
+const safe = s => String(s || 'sans-nom').replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'sans-nom';
+async function dl(name, blob) {
+  const file = new File([blob], name, { type: blob.type || 'application/octet-stream' });
+  if (navigator.canShare && matchMedia('(pointer:coarse)').matches) {
+    try { if (navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; } }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+  toast('Fichier enregistré : ' + name);
+}
+function ringOf(f) { return f.polys[0][0]; }
+function expCSV(f) {
+  const r = ringOf(f);
+  const rows = ['Sommet;X;Y;Cote_m', ...r.map((c, i) => { const n = r[(i + 1) % r.length]; return `S${i + 1};${c[0].toFixed(2)};${c[1].toFixed(2)};${Math.hypot(n[0] - c[0], n[1] - c[1]).toFixed(2)}`; })];
+  dl(`${safe(f.lab)}_sommets_EPSG${S.zone}.csv`, new Blob(['﻿' + rows.join('\r\n') + '\r\n'], { type: 'text/csv' }));
+}
+function expDXF(f) {
+  const L8 = (...a) => a.join('\n');
+  const out = [L8('0', 'SECTION', '2', 'HEADER', '9', '$INSUNITS', '70', '6', '0', 'ENDSEC'), L8('0', 'SECTION', '2', 'ENTITIES')];
+  f.polys.forEach(p => p.forEach(r => {
+    out.push(L8('0', 'POLYLINE', '8', 'PARCELLE', '66', '1', '70', '1', '10', '0', '20', '0', '30', '0'));
+    r.forEach(c => out.push(L8('0', 'VERTEX', '8', 'PARCELLE', '10', c[0].toFixed(3), '20', c[1].toFixed(3), '30', '0')));
+    out.push(L8('0', 'SEQEND', '8', 'PARCELLE'));
+  }));
+  ringOf(f).forEach((c, i) => {
+    out.push(L8('0', 'POINT', '8', 'SOMMETS', '10', c[0].toFixed(3), '20', c[1].toFixed(3), '30', '0'));
+    out.push(L8('0', 'TEXT', '8', 'SOMMETS', '10', (c[0] + 0.3).toFixed(3), '20', (c[1] + 0.3).toFixed(3), '30', '0', '40', '0.5', '1', 'S' + (i + 1)));
+  });
+  out.push(L8('0', 'TEXT', '8', 'ETIQUETTE', '10', f.c[0].toFixed(3), '20', f.c[1].toFixed(3), '30', '0', '40', '1.0', '72', '1', '11', f.c[0].toFixed(3), '21', f.c[1].toFixed(3), '31', '0', '1', f.lab));
+  out.push(L8('0', 'ENDSEC', '0', 'EOF'));
+  dl(`${safe(f.lab)}_EPSG${S.zone}.dxf`, new Blob([out.join('\n') + '\n'], { type: 'application/dxf' }));
+}
+// ZIP sans compression (photos déjà compressées)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(u) { let c = 0xFFFFFFFF; for (let i = 0; i < u.length; i++) c = CRC[(c ^ u[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zip(files) {
+  const enc = new TextEncoder(), d = new Date();
+  const tm = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+  const parts = [], cen = []; let off = 0;
+  for (const f of files) {
+    const nm = enc.encode(f.name), data = f.data instanceof Uint8Array ? f.data : new Uint8Array(f.data), crc = crc32(data);
+    const h = new DataView(new ArrayBuffer(30));
+    [[0, 0x04034b50, 4], [4, 20, 2], [6, 0x0800, 2], [8, 0, 2], [10, tm, 2], [12, dt, 2], [14, crc, 4], [18, data.length, 4], [22, data.length, 4], [26, nm.length, 2], [28, 0, 2]].forEach(([o, v, s]) => s === 4 ? h.setUint32(o, v, true) : h.setUint16(o, v, true));
+    parts.push(h, nm, data);
+    const c = new DataView(new ArrayBuffer(46));
+    [[0, 0x02014b50, 4], [4, 20, 2], [6, 20, 2], [8, 0x0800, 2], [10, 0, 2], [12, tm, 2], [14, dt, 2], [16, crc, 4], [20, data.length, 4], [24, data.length, 4], [28, nm.length, 2], [30, 0, 2], [32, 0, 2], [34, 0, 2], [36, 0, 2], [38, 0, 4], [42, off, 4]].forEach(([o, v, s]) => s === 4 ? c.setUint32(o, v, true) : c.setUint16(o, v, true));
+    cen.push(c, nm);
+    off += 30 + nm.length + data.length;
+  }
+  const cs = cen.reduce((s, p) => s + p.byteLength, 0), e = new DataView(new ArrayBuffer(22));
+  [[0, 0x06054b50, 4], [4, 0, 2], [6, 0, 2], [8, files.length, 2], [10, files.length, 2], [12, cs, 4], [16, off, 4], [20, 0, 2]].forEach(([o, v, s]) => s === 4 ? e.setUint32(o, v, true) : e.setUint16(o, v, true));
+  return new Blob([...parts, ...cen, e], { type: 'application/zip' });
+}
+async function exportNotes() {
+  if (!N.length) return toast('Aucune note à exporter');
+  const enc = new TextEncoder(), files = [], feats = [], rows = ['id;date;parcelle;borne;X;Y;position;observation;photos'];
+  const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  for (const n of N) {
+    const names = n.photos.map((p, i) => `photos/${safe(n.par || n.bor || 'point')}_${n.id}_${i + 1}.jpg`);
+    n.photos.forEach((p, i) => files.push({ name: names[i], data: p.b }));
+    rows.push([n.id, n.t, q(n.par), q(n.bor), n.x.toFixed(2), n.y.toFixed(2), n.gps ? 'GPS' : 'carte', q(n.txt), q(names.join(', '))].join(';'));
+    feats.push({ type: 'Feature', geometry: { type: 'Point', coordinates: [+n.x.toFixed(3), +n.y.toFixed(3)] }, properties: { id: n.id, date: n.t, parcelle: n.par, borne: n.bor, position: n.gps ? 'GPS' : 'carte', observation: n.txt, photos: names.join(', '), photo1: names[0] || '' } });
+  }
+  files.unshift(
+    { name: 'notes_terrain.csv', data: enc.encode('﻿' + rows.join('\r\n') + '\r\n') },
+    { name: 'notes_terrain.geojson', data: enc.encode(JSON.stringify({ type: 'FeatureCollection', name: 'notes_terrain', crs: { type: 'name', properties: { name: 'urn:ogc:def:crs:EPSG::' + S.zone } }, features: feats }, null, 1)) },
+    { name: 'LISEZMOI.txt', data: enc.encode(`Notes de terrain exportées le ${now()}\r\nCoordonnées : ${LZ.name}\r\nnotes_terrain.geojson : couche de points à ouvrir dans QGIS (le champ photo1 donne le chemin relatif de la première photo).\r\nnotes_terrain.csv : tableau (séparateur point-virgule).\r\nphotos/ : photos JPEG.\r\nPositions GPS de téléphone : précision de quelques mètres.\r\n`) });
+  const d = new Date();
+  await dl(`notes_terrain_${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}_${pad(d.getHours())}${pad(d.getMinutes())}.zip`, zip(files));
+}
+
+/* ---------- Zone hors connexion ---------- */
+const TILES = 'cad-tiles-v1';
+const OFF_TPL = {
+  esri: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+  esril: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+  osm: [], custom: []
+};
+const tx = (lon, z) => Math.floor((lon + 180) / 360 * 2 ** z);
+const ty = (lat, z) => { const r = lat * Math.PI / 180; return Math.floor((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 2 ** z); };
+function offList() {
+  const tpl = S.base === 'custom' ? (S.curl ? [S.curl] : OFF_TPL.esri) : OFF_TPL[S.base];
+  const b = map.getBounds(), z0 = Math.max(10, Math.floor(map.getZoom()) - 3), z1 = Math.max(z0, +S.zmax || 19), out = [];
+  for (let z = z0; z <= z1; z++) {
+    const x0 = tx(b.getWest(), z), x1 = tx(b.getEast(), z), y0 = ty(b.getNorth(), z), y1 = ty(b.getSouth(), z);
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) for (const t of tpl) out.push(t.replace('{z}', z).replace('{x}', x).replace('{y}', y).replace('{s}', 'a').replace('{r}', ''));
+    if (out.length > 20000) break;
+  }
+  return { out, z0, z1, n: tpl.length };
+}
+const MAXOFF = 6000;
+function offEstimate() {
+  const el = $('#offInfo'); if (!el) return;
+  if (S.base === 'osm') { el.textContent = 'Le fond OpenStreetMap ne peut pas être téléchargé en masse (règles d\'usage OSM). Choisissez le fond satellite.'; $('#bOff').disabled = true; return; }
+  const { out, z0, z1 } = offList();
+  $('#bOff').disabled = out.length > MAXOFF;
+  el.textContent = out.length > MAXOFF ? `Zone trop grande (${out.length > 20000 ? 'plus de 20 000' : out.length.toLocaleString('fr-FR')} images). Rapprochez la carte de votre secteur ou baissez le zoom maximal.` : `Zone affichée : ${out.length.toLocaleString('fr-FR')} images (zoom ${z0} à ${z1}), environ ${Math.max(1, Math.round(out.length * 0.025))} Mo.`;
+}
+let offRun = null;
+async function offStart() {
+  if (!('caches' in window)) return toast('Mode hors connexion indisponible sur ce navigateur');
+  if (offRun) { offRun.stop = true; return; }
+  const { out } = offList(); if (!out.length || out.length > MAXOFF) return;
+  try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) {}
+  const run = offRun = { stop: false }, cache = await caches.open(TILES), bar = $('#offBar'), btn = $('#bOff');
+  let done = 0, ok = 0, fail = 0, i = 0;
+  btn.textContent = 'Arrêter'; bar.style.display = 'block';
+  const upd = () => { bar.firstElementChild.style.width = (done / out.length * 100).toFixed(1) + '%'; $('#offInfo').textContent = `${done.toLocaleString('fr-FR')} / ${out.length.toLocaleString('fr-FR')} images${fail ? ` · ${fail} échec(s)` : ''}`; };
+  const worker = async () => {
+    while (!run.stop && i < out.length) {
+      const u = out[i++];
+      try {
+        if (!(await cache.match(u))) {
+          let r; try { r = await fetch(u, { mode: 'cors' }); } catch (e) { r = await fetch(u, { mode: 'no-cors' }); }
+          if (r.ok || r.type === 'opaque') { await cache.put(u, r); ok++; } else fail++;
+        } else ok++;
+      } catch (e) { fail++; }
+      done++; if (done % 10 === 0 || done === out.length) upd();
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  upd(); offRun = null; btn.textContent = 'Télécharger la zone affichée';
+  toast(run.stop ? 'Téléchargement arrêté' : `Zone prête hors connexion (${ok.toLocaleString('fr-FR')} images)`);
+  offStorage();
+}
+async function offStorage() {
+  const el = $('#offSto'); if (!el) return;
+  try {
+    const n = 'caches' in window ? (await (await caches.open(TILES)).keys()).length : 0;
+    const e = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+    el.textContent = `${n.toLocaleString('fr-FR')} images en cache` + (e ? ` · ${fmt((e.usage || 0) / 1048576, 0)} Mo utilisés sur l'appareil` : '');
+  } catch (x) { el.textContent = ''; }
+}
 
 /* ---------- Utilitaires ---------- */
 let tt;
@@ -395,8 +705,12 @@ async function copy(t) {
     const d = await DB.get('parcels');
     if (d && d.P && d.P.length) {
       if (d.zone && d.zone !== S.zone) { S.zone = d.zone; LZ = Lambert.make(d.zone); save(); }
-      P = d.P.map(finish); isDemo = !!d.demo; drawAll();
-    } else { stat(); toast('Ouvrez le menu ☰ pour importer vos parcelles ou charger la démo'); }
+      P = d.P.map(finish); isDemo = !!d.demo;
+    }
+    if (d && d.B) B = d.B;
+    try { N = (await DB.get('notes')) || []; } catch (x) {}
+    drawAll();
+    if (!P.length && !B.length) toast('Ouvrez le menu ☰ pour importer vos parcelles ou charger la démo');
   } catch (e) { stat(); }
 })();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
