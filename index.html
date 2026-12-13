@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Cadastre mobile</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cadastre">
+<meta name="theme-color" content="#16191c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#d5dbe0,#16191c);--panel:light-dark(#ffffffee,#202428ee);--ink:light-dark(#0d0f11,#f2f4f5);--mute:light-dark(#56606a,#9aa4ad);--line:light-dark(#c3cbd2,#33393f);--acc:#e8251a;--T:#2b3cff;--R:#e8251a;--DA:#f08c00;--gps:#1a8cff}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text","Inter",system-ui,sans-serif;overflow:hidden}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--gps);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#map{position:fixed;inset:0;background:#111}
+.leaflet-control-attribution{font-size:10px;margin-bottom:calc(env(safe-area-inset-bottom) + 2px)!important}
+
+/* Barre du haut */
+#top{position:fixed;z-index:1000;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) calc(env(safe-area-inset-right) + 10px) 0 calc(env(safe-area-inset-left) + 10px);display:grid;gap:6px;pointer-events:none}
+#top>*{pointer-events:auto}
+.bar{display:flex;gap:6px;background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:14px;padding:5px;box-shadow:0 4px 18px #0004}
+#q{flex:1;border:0;background:transparent;padding:8px 10px;font-size:17px;outline:none}
+.ib{width:44px;height:44px;border:0;border-radius:10px;background:transparent;display:grid;place-items:center;flex:none}
+.ib svg{width:24px;height:24px}
+.chips{display:flex;gap:6px}
+.chip{border:1px solid var(--line);background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600;min-height:36px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#res{background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:14px;max-height:45vh;overflow:auto;box-shadow:0 4px 18px #0004}
+#res:empty{display:none}
+#res button{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;border:0;border-bottom:1px solid var(--line);background:none;padding:12px 14px;text-align:left;min-height:48px}
+#res .n{font-weight:700}
+#res small{color:var(--mute)}
+#res p{margin:0;padding:12px 14px;color:var(--mute)}
+
+/* Boutons flottants */
+#fab{position:fixed;z-index:1000;right:calc(env(safe-area-inset-right) + 10px);top:50%;transform:translateY(-50%);display:grid;gap:8px}
+.fb{width:50px;height:50px;border:0;border-radius:14px;background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 4px 14px #0004;display:grid;place-items:center}
+.fb svg{width:24px;height:24px}
+.fb[data-on=true]{background:var(--gps);color:#fff}
+.fb[data-on=follow]{background:var(--gps);color:#fff;box-shadow:0 0 0 3px #fff8,0 4px 14px #0004}
+
+/* Fiche du bas */
+#sheet{position:fixed;z-index:1001;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:var(--panel);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0005;padding:8px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);transform:translateY(110%);transition:transform .22s ease}
+#sheet.open{transform:none}
+#sheet .grip{width:40px;height:5px;border-radius:3px;background:var(--line);margin:2px auto 8px}
+#sheet h2{margin:0;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.01em}
+#sheet .sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
+.big{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
+.big div{border:1px solid var(--line);border-radius:12px;padding:8px 10px}
+.big b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+.big span{font-size:13px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.btn{border:1px solid var(--line);background:transparent;border-radius:12px;padding:10px 14px;min-height:44px;font-weight:600;text-decoration:none;color:inherit;display:inline-flex;align-items:center}
+.btn.pri{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn.red{color:var(--acc);border-color:var(--acc)}
+.tag{display:inline-block;padding:2px 9px;border-radius:999px;color:#fff;font-size:13px;font-weight:700;vertical-align:middle}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 4px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--mute);font-weight:600}
+details{margin-top:10px}
+summary{font-weight:700;min-height:44px;display:flex;align-items:center;cursor:pointer}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+dl.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:8px 0;font-size:15px}
+dl.kv dt{color:var(--mute)}dl.kv dd{margin:0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+
+/* Panneau réglages */
+#panel{position:fixed;z-index:1100;inset:0;background:var(--bg);overflow:auto;padding:calc(env(safe-area-inset-top) + 12px) calc(env(safe-area-inset-right) + 18px) calc(env(safe-area-inset-bottom) + 30px) calc(env(safe-area-inset-left) + 18px);display:none}
+#panel.open{display:block}
+#panel .in{max-width:640px;margin:0 auto}
+#panel h1{font-size:34px;line-height:1.05;margin:6px 0 4px;font-weight:800}
+#panel h3{margin:26px 0 8px;font-size:19px}
+#panel label{display:block;margin:10px 0 4px;font-weight:600;font-size:15px}
+#panel select,#panel input[type=text],#panel input[type=number]{width:100%;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);min-height:44px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.chk{display:flex!important;align-items:center;gap:10px;font-weight:500!important;min-height:40px}
+.chk input{width:22px;height:22px}
+.stat{border-radius:14px;background:var(--ink);color:var(--bg);padding:14px 16px;margin:14px 0}
+.stat b{font-size:30px;display:block;line-height:1.1}
+#panel ol{padding-left:20px}#panel li{margin:6px 0}
+
+#toast{position:fixed;z-index:1200;left:50%;bottom:calc(env(safe-area-inset-bottom) + 24px);transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw;text-align:center}
+#toast.on{opacity:1}
+
+.lbl{background:none;border:0;white-space:nowrap;font:italic 700 13px/1 -apple-system,system-ui,sans-serif;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;width:0!important;height:0!important;pointer-events:none}
+.lbl span{display:block;transform:translate(-50%,-50%)}
+#demo{position:fixed;z-index:999;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 22px);background:var(--acc);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;display:none}
+</style>
+</head>
+<body>
+<div id="map" role="application" aria-label="Carte cadastrale"></div>
+
+<div id="top">
+  <form class="bar" id="sf" autocomplete="off">
+    <input id="q" type="search" inputmode="search" placeholder="Rechercher : 58456/10, R 1234…" aria-label="Rechercher un titre ou une réquisition">
+    <button class="ib" type="button" id="bMenu" aria-label="Données et réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+  </form>
+  <div class="chips" role="group" aria-label="Filtrer par nature">
+    <button class="chip" data-n="*" aria-pressed="true">Tous</button>
+    <button class="chip" data-n="T" aria-pressed="false">Titres</button>
+    <button class="chip" data-n="R" aria-pressed="false">Réquisitions</button>
+    <button class="chip" data-n="DA" aria-pressed="false">DA</button>
+  </div>
+  <div id="res" role="listbox" aria-label="Résultats"></div>
+</div>
+
+<div id="fab">
+  <button class="fb" id="bGps" data-on="false" aria-label="Ma position GPS"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
+  <button class="fb" id="bBase" aria-label="Changer le fond de carte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></button>
+  <button class="fb" id="bMes" data-on="false" aria-label="Mesurer une distance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></svg></button>
+  <button class="fb" id="bFit" aria-label="Voir toutes les parcelles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</div>
+
+<div id="sheet" aria-live="polite"><div class="grip"></div><div id="sc"></div></div>
+<div id="demo">Démo — parcelles fictives</div>
+
+<div id="panel" role="dialog" aria-modal="true" aria-labelledby="pt">
+ <div class="in">
+  <div class="row" style="justify-content:space-between;align-items:center;margin:0"><h1 id="pt">Données et réglages</h1><button class="btn pri" id="bClose">Carte</button></div>
+
+  <div class="stat"><b id="sN">0 parcelle</b><span id="sD">Aucune donnée chargée</span></div>
+
+  <h3>Importer des parcelles</h3>
+  <p class="note" style="margin-top:0">Fichier GeoJSON exporté de QGIS. Les données restent sur ce téléphone : rien n'est envoyé sur Internet.</p>
+  <label for="fCrs">Système de coordonnées du fichier</label>
+  <select id="fCrs"><option value="auto">Détection automatique</option><option value="4326">WGS84 (EPSG:4326)</option><option value="26191">Lambert Nord Maroc (EPSG:26191)</option><option value="26192">Lambert Sud Maroc (EPSG:26192)</option></select>
+  <label class="chk"><input type="checkbox" id="fAdd"> Ajouter aux parcelles déjà chargées</label>
+  <div class="row"><label class="btn pri" for="fIn" style="margin:0">Choisir un fichier…</label><input id="fIn" type="file" accept=".geojson,.json,application/json,application/geo+json" multiple hidden><button class="btn" id="bDemo">Charger la démo</button><button class="btn red" id="bClear">Tout effacer</button></div>
+  <p class="note" id="fMsg"></p>
+
+  <h3>Système de travail</h3>
+  <label for="zone">Zone Lambert (affichage des coordonnées et calculs)</label>
+  <select id="zone"><option value="26191">Lambert Nord Maroc (EPSG:26191)</option><option value="26192">Lambert Sud Maroc (EPSG:26192)</option></select>
+
+  <h3>Calage sur l'image</h3>
+  <p class="note" style="margin-top:0">Décale l'affichage des parcelles pour compenser l'écart Merchich / WGS84 sur l'imagerie. Les coordonnées affichées restent celles du système des parcelles.</p>
+  <div class="two"><div><label for="dx">ΔX (m)</label><input id="dx" type="number" step="0.1" inputmode="decimal"></div><div><label for="dy">ΔY (m)</label><input id="dy" type="number" step="0.1" inputmode="decimal"></div></div>
+  <div class="row"><button class="btn" id="bCal0">Remettre à zéro</button></div>
+
+  <h3>Fond de carte</h3>
+  <label for="base">Fond</label>
+  <select id="base"><option value="esri">Satellite (Esri World Imagery)</option><option value="esril">Satellite + noms et routes</option><option value="osm">Plan (OpenStreetMap)</option><option value="custom">Fond personnalisé (XYZ)</option></select>
+  <label for="curl">URL XYZ personnalisée (orthophoto, serveur interne…)</label>
+  <input id="curl" type="text" placeholder="https://serveur/tiles/{z}/{x}/{y}.png" autocapitalize="off" spellcheck="false">
+
+  <h3>Affichage</h3>
+  <label class="chk"><input type="checkbox" id="vT"> Titres fonciers (T)</label>
+  <label class="chk"><input type="checkbox" id="vR"> Réquisitions (R)</label>
+  <label class="chk"><input type="checkbox" id="vDA"> DA</label>
+  <label class="chk"><input type="checkbox" id="vL"> Étiquettes des numéros (zoom rapproché)</label>
+
+  <h3>Préparer le fichier dans QGIS</h3>
+  <ol>
+   <li>Clic droit sur la couche <b>titre</b> → Exporter → Sauvegarder les entités sous…</li>
+   <li>Format : <b>GeoJSON</b>. SCR : <b>EPSG:4326</b> ou laissez EPSG:26191.</li>
+   <li>Gardez les champs nature, numéro, indice, complément. Cochez « Exporter uniquement les entités sélectionnées » pour limiter la zone.</li>
+   <li>Envoyez le fichier sur l'iPhone (AirDrop, mail, Fichiers), puis « Choisir un fichier… ».</li>
+  </ol>
+  <p class="note">Contenances et coordonnées calculées graphiquement à partir des polygones : valeurs indicatives, à ne pas substituer aux contenances des titres ni aux coordonnées des PV de bornage. Le passage Lambert → WGS84 (towgs84 31, 146, 47) laisse un écart de quelques mètres.</p>
+ </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
+<script src="lambert.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
