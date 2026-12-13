@@ -146,6 +146,8 @@ function drawLabels() {
     if (!visible(f)) continue;
     const ll = toLL(f.c[0], f.c[1]);
     if (!b.contains(ll)) continue;
+    const p0 = map.latLngToContainerPoint(toLL(f.bb[0], f.bb[1])), p1 = map.latLngToContainerPoint(toLL(f.bb[2], f.bb[3]));
+    if (Math.abs(p1.x - p0.x) < f.lab.length * 7) continue;
     if (++n > 300) break;
     L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl', html: `<span style="color:${COL[f.nat]}">${esc(f.lab)}</span>`, iconSize: null }) }).addTo(gLbl);
   }
