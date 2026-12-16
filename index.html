@@ -120,7 +120,7 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
 
 <div id="top">
   <form class="bar" id="sf" autocomplete="off">
-    <input id="q" type="search" inputmode="search" placeholder="Rechercher : 58456/10, R 1234…" aria-label="Rechercher un titre ou une réquisition">
+    <input id="q" type="search" inputmode="search" placeholder="58456/10, R 1234, borne ou X Y" aria-label="Rechercher un titre, une réquisition, une borne ou des coordonnées X Y">
     <button class="ib" type="button" id="bMenu" aria-label="Données et réglages"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
   </form>
   <div class="chips" role="group" aria-label="Filtrer par nature">
@@ -153,7 +153,7 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
   <label for="fCrs">Système de coordonnées du fichier</label>
   <select id="fCrs"><option value="auto">Détection automatique</option><option value="4326">WGS84 (EPSG:4326)</option><option value="26191">Lambert Nord Maroc (EPSG:26191)</option><option value="26192">Lambert Sud Maroc (EPSG:26192)</option></select>
   <label class="chk"><input type="checkbox" id="fAdd"> Ajouter aux parcelles déjà chargées</label>
-  <div class="row"><label class="btn pri" for="fIn" style="margin:0">Choisir un fichier…</label><input id="fIn" type="file" accept=".geojson,.json,application/json,application/geo+json" multiple hidden><button class="btn" id="bDemo">Charger la démo</button><button class="btn red" id="bClear">Tout effacer</button></div>
+  <div class="row"><label class="btn pri" for="fIn" style="margin:0">Choisir un fichier…</label><input id="fIn" type="file" multiple hidden><button class="btn" id="bDemo">Charger la démo</button><button class="btn red" id="bClear">Tout effacer</button></div>
   <p class="note" id="fMsg"></p>
 
   <h3>Notes de terrain</h3>
