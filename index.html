@@ -112,6 +112,17 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
 #pv.open{display:grid}#pv img{max-width:100%;max-height:100%;object-fit:contain}
 #offBar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;display:none;margin:8px 0}#offBar div{height:100%;width:0;background:var(--gps)}
 .btn:disabled{opacity:.45}
+/* Repère de recherche */
+.xyPin,.xyCross{background:none;border:0;pointer-events:none}
+.xyPin svg{filter:drop-shadow(0 3px 3px #0007)}
+.xyCross span{position:absolute;inset:0;border:3px solid #e8251a;border-radius:50%;animation:xyp 1.6s ease-out infinite}
+.xyCross svg{position:absolute;inset:0}
+@keyframes xyp{from{transform:scale(.25);opacity:1}to{transform:scale(1);opacity:0}}
+#xyChip{position:fixed;z-index:999;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 52px);display:none;align-items:center;background:var(--panel);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:999px;box-shadow:0 4px 14px #0004;max-width:calc(100vw - 90px)}
+#xyChip button{border:0;background:none;min-height:44px;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+#xyGo{padding:0 4px 0 14px;display:flex;align-items:center;gap:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#xyGo i{width:12px;height:12px;border-radius:50%;background:#e8251a;box-shadow:0 0 0 3px #e8251a44;flex:none}
+#xyClr{width:44px;font-size:22px;line-height:1;color:var(--mute)}
 #demo{position:fixed;z-index:999;left:calc(env(safe-area-inset-left) + 10px);bottom:calc(env(safe-area-inset-bottom) + 22px);background:var(--acc);color:#fff;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;display:none}
 </style>
 </head>
@@ -141,6 +152,7 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
 
 <div id="sheet" aria-live="polite"><div class="grip"></div><div id="sc"></div></div>
 <div id="demo">Démo — parcelles fictives</div>
+<div id="xyChip" role="group" aria-label="Point recherché"><button id="xyGo" aria-label="Revenir au point recherché"><i></i><span id="xyTxt"></span></button><button id="xyClr" aria-label="Effacer le repère">×</button></div>
 
 <div id="panel" role="dialog" aria-modal="true" aria-labelledby="pt">
  <div class="in">
