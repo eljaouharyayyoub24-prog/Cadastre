@@ -238,7 +238,7 @@ function showParcel(f, pt) {
       <div><b>${fmt(f.per, 1)} m</b><span>Périmètre</span></div>
       <div><b>${ring.length}</b><span>Sommets</span></div>${dist}
     </div>
-    <div class="row">${navLinks(cLL[0], cLL[1])}<button class="btn pri" data-note>+ Note / photo</button></div>
+    <div class="row">${pt ? navLinks(...toLL(pt[0], pt[1])) : navLinks(cLL[0], cLL[1])}<button class="btn pri" data-note>+ Note / photo</button></div>
     <div class="row"><button class="btn" data-copy="coords">Copier les sommets</button><button class="btn" data-exp="csv">Exporter CSV</button><button class="btn" data-exp="dxf">Exporter DXF</button></div>
     ${notesHTML(N.filter(n => n.par === f.lab))}
     ${pt ? `<details open><summary>Point touché</summary>${coordsHTML(pt[0], pt[1])}</details>` : ''}
