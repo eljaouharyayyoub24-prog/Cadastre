@@ -7,7 +7,7 @@ const COL = { T: '#2b3cff', R: '#e8251a', DA: '#f08c00', '?': '#7a7f87' };
 const NAT = { T: 'Titre foncier', R: 'Réquisition', DA: 'DA', '?': 'Nature non renseignée' };
 
 /* ---------- Réglages ---------- */
-const DEF = { zone: 26191, dx: 0, dy: 0, base: 'esri', curl: '', vT: true, vR: true, vDA: true, vL: true, vB: true, vN: true, zmax: 19, view: null, filt: '*' };
+const DEF = { zone: 26191, dx: 0, dy: 0, base: 'esri', curl: '', vT: true, vR: true, vDA: true, vL: true, vB: true, vN: true, zmax: 18, view: null, filt: '*' };
 let S = { ...DEF };
 try { Object.assign(S, JSON.parse(localStorage.getItem('cad-set') || '{}')); } catch (e) {}
 const save = () => { try { localStorage.setItem('cad-set', JSON.stringify(S)); } catch (e) {} };
@@ -24,7 +24,7 @@ const DB = {
 const map = L.map('map', { zoomControl: false, preferCanvas: true, maxZoom: 22, attributionControl: true }).setView([32.3365, -6.3505], 15);
 const rend = L.canvas({ padding: 0.3 });
 const BASES = {
-  esri: () => [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 22, attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics' })],
+  esri: () => [L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 18, maxZoom: 22, attribution: 'Imagerie © Esri, Maxar, Earthstar Geographics' })],
   esril: () => [BASES.esri()[0],
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 22 }),
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 19, maxZoom: 22 })],
