@@ -258,21 +258,51 @@ function showParcel(f, pt) {
   bindNotes(() => showParcel(f, pt));
 }
 
-function showPoint(x, y, latlng) {
-  sheetMode = 'point'; sel = null; gSel.clearLayers(); gPt.clearLayers();
+function showPoint(x, y, latlng, title) {
+  sheetMode = 'point'; sel = null; gSel.clearLayers(); gPt.clearLayers(); cur = { x, y };
   L.circleMarker(latlng, { radius: 7, color: '#fff', weight: 2, fillColor: '#111', fillOpacity: 1 }).addTo(gPt);
-  openSheet(`<h2>Point</h2><p class="sub">Hors des parcelles chargées</p>${coordsHTML(x, y)}
+  openSheet(`<h2>${esc(title || 'Point')}</h2><p class="sub">Hors des parcelles chargées</p>${coordsHTML(x, y)}<div id="gd">${guide(x, y)}</div>
     <div class="row"><button class="btn pri" data-note>+ Note / photo</button><button class="btn" data-copy>Copier X, Y</button>${navLinks(latlng.lat, latlng.lng)}<button class="btn" data-close>Fermer</button></div>`);
   sc.querySelector('[data-copy]').onclick = () => copy(`${x.toFixed(2)}\t${y.toFixed(2)}`);
-  sc.querySelector('[data-note]').onclick = () => noteEditor({ par: '', x, y, back: () => showPoint(x, y, latlng) });
+  sc.querySelector('[data-note]').onclick = () => noteEditor({ par: '', x, y, back: () => showPoint(x, y, latlng, title) });
 }
 sheet.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
 
 /* ---------- Recherche ---------- */
-const res = $('#res'), q = $('#q');
+// Coordonnées saisies : "410462.54 195539.54", "410462,54 ; 195539,54", "X=410462.54 Y=195539.54", "32.3365, -6.3505" (lat, lon)
+function parseXY(s) {
+  let t = s.trim().replace(/[xXyY]\s*[=:]/g, ' ').replace(/\b[XY]\b/g, ' ').replace(/[()]/g, ' ').trim();
+  if (!/^[-+\d\s.,;\/]+$/.test(t)) return null;
+  t = t.replace(/\s*[;\/]\s*/g, ' ').replace(/,\s+/g, ' ').trim();
+  let parts = t.split(/\s+/);
+  if (parts.length === 1) { const c = t.split(','); if (c.length !== 2) return null; parts = c; }
+  if (parts.length !== 2) return null;
+  const v = parts.map(p => (p.match(/,/g) || []).length === 1 && !p.includes('.') ? p.replace(',', '.') : p).map(Number);
+  if (!v.every(isFinite)) return null;
+  const [a, b] = v;
+  // latitude / longitude (Maroc : lat 20..37, lon -18..0)
+  if (Math.abs(a) <= 180 && Math.abs(b) <= 180 && parts.every(p => /[.,]\d/.test(p))) {
+    let lat = a, lon = b; if (a < 0 && b > 0) { lat = b; lon = a; }
+    if (Math.abs(lat) > 90) return null;
+    const [x, y] = LZ.fwd(lon, lat);
+    return { x, y, wgs: true, txt: `${lat.toFixed(6)}, ${lon.toFixed(6)}` };
+  }
+  if (a < 1000 || b < 1000 || a > 2e6 || b > 2e6) return null;
+  return { x: a, y: b, wgs: false, txt: `X ${fmt(a)} · Y ${fmt(b)}` };
+}
+function goXY(c) {
+  const ll = toLL(c.x, c.y), latlng = L.latLng(ll[0], ll[1]);
+  map.setView(ll, Math.max(map.getZoom(), 19));
+  const f = findAt(c.x, c.y);
+  if (f) { showParcel(f, [c.x, c.y]); gPt.clearLayers(); L.circleMarker(latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#111', fillOpacity: 1, interactive: false }).addTo(gPt); }
+  else showPoint(c.x, c.y, latlng, 'Point recherché');
+}
+const res = $('#res'), q = $('#q'); let lastXY = null;
 function search() {
   const s = q.value.trim(); res.innerHTML = '';
   if (!s) return;
+  const xy = parseXY(s);
+  if (xy) { lastXY = xy; res.innerHTML = `<button role="option" data-xy="1"><span><span class="tag" style="background:#1a8cff">XY</span> <span class="n">Aller au point</span></span><small>${esc(xy.txt)}${xy.wgs ? ' (WGS84)' : ''}</small></button>`; return; }
   if (!P.length && !B.length) { res.innerHTML = '<p>Aucune donnée chargée. Ouvrez le menu pour importer un fichier.</p>'; return; }
   const m = /^\s*(T|R|DA)?\s*[-.]?\s*(\d+)?\s*(?:\/\s*(\d*))?\s*(?:-\s*(\S+))?\s*$/i.exec(s);
   let hits;
@@ -291,7 +321,8 @@ function search() {
 q.addEventListener('input', search);
 $('#sf').addEventListener('submit', e => { e.preventDefault(); const b = res.querySelector('button'); if (b) b.click(); });
 res.addEventListener('click', e => {
-  const b = e.target.closest('button[data-i],button[data-b]'); if (!b) return; res.innerHTML = ''; q.blur();
+  const b = e.target.closest('button[data-i],button[data-b],button[data-xy]'); if (!b) return; res.innerHTML = ''; q.blur();
+  if (b.dataset.xy) return goXY(lastXY);
   if (b.dataset.b != null) { const p = B[+b.dataset.b]; map.setView(toLL(p.x, p.y), Math.max(map.getZoom(), 19)); showBorne(p); } else showParcel(P[+b.dataset.i]);
 });
 document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { S.filt = c.dataset.n; save(); document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === c)); search(); }));
@@ -334,7 +365,7 @@ function onPos(p) {
   else { gps.mk.setLatLng(ll); gps.ci.setLatLng(ll).setRadius(acc); }
   if (gps.follow) map.setView(ll, firstFix ? Math.max(map.getZoom(), 18) : map.getZoom(), { animate: !firstFix });
   if (firstFix || sheetMode === 'gps') showGps();
-  else if (sheetMode === 'borne' && cur) { const g = $('#gd'); if (g) g.innerHTML = guide(cur.x, cur.y); }
+  else if ((sheetMode === 'borne' || sheetMode === 'point') && cur) { const g = $('#gd'); if (g) g.innerHTML = guide(cur.x, cur.y); }
   firstFix = false;
 }
 function showGps() {
