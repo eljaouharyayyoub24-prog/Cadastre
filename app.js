@@ -147,7 +147,7 @@ function drawAll() {
     llCache.set(f, ll);
     L.polygon(ll, { renderer: rend, interactive: false, color: COL[f.nat], weight: 1.6, fillColor: COL[f.nat], fillOpacity: 0.06 }).addTo(gParc);
   }
-  drawPts(); drawLabels(); stat();
+  drawPts(); drawLabels(); stat(); if (typeof xyMark !== 'undefined' && xyMark) markXY(xyMark);
   $('#demo').style.display = isDemo ? 'block' : 'none';
   if (sel) highlight(sel, false);
 }
@@ -262,7 +262,8 @@ function showPoint(x, y, latlng, title) {
   sheetMode = 'point'; sel = null; gSel.clearLayers(); gPt.clearLayers(); cur = { x, y };
   L.circleMarker(latlng, { radius: 7, color: '#fff', weight: 2, fillColor: '#111', fillOpacity: 1 }).addTo(gPt);
   openSheet(`<h2>${esc(title || 'Point')}</h2><p class="sub">Hors des parcelles chargées</p>${coordsHTML(x, y)}<div id="gd">${guide(x, y)}</div>
-    <div class="row"><button class="btn pri" data-note>+ Note / photo</button><button class="btn" data-copy>Copier X, Y</button>${navLinks(latlng.lat, latlng.lng)}<button class="btn" data-close>Fermer</button></div>`);
+    <div class="row"><button class="btn pri" data-note>+ Note / photo</button><button class="btn" data-copy>Copier X, Y</button>${navLinks(latlng.lat, latlng.lng)}${title ? '<button class="btn red" data-clrxy>Effacer le repère</button>' : ''}<button class="btn" data-close>Fermer</button></div>`);
+  const cx = sc.querySelector('[data-clrxy]'); if (cx) cx.onclick = clearXY;
   sc.querySelector('[data-copy]').onclick = () => copy(`${x.toFixed(2)}\t${y.toFixed(2)}`);
   sc.querySelector('[data-note]').onclick = () => noteEditor({ par: '', x, y, back: () => showPoint(x, y, latlng, title) });
 }
@@ -290,12 +291,25 @@ function parseXY(s) {
   if (a < 1000 || b < 1000 || a > 2e6 || b > 2e6) return null;
   return { x: a, y: b, wgs: false, txt: `X ${fmt(a)} · Y ${fmt(b)}` };
 }
+// Repère du point recherché : épingle rouge (pointe = point exact) + réticule clignotant. Reste affiché jusqu'à effacement.
+const gXY = L.layerGroup().addTo(map); let xyMark = null;
+const PIN = '<svg width="44" height="60" viewBox="0 0 44 60" aria-hidden="true"><path d="M22 58C22 58 4 35 4 22a18 18 0 1 1 36 0c0 13-18 36-18 36Z" fill="#e8251a" stroke="#fff" stroke-width="3"/><circle cx="22" cy="22" r="7" fill="#fff"/></svg>';
+const CROSS = '<span></span><svg width="70" height="70" viewBox="0 0 70 70" aria-hidden="true"><path d="M35 14v14M35 42v14M14 35h14M42 35h14" stroke="#000" stroke-width="5" stroke-linecap="round"/><path d="M35 14v14M35 42v14M14 35h14M42 35h14" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><circle cx="35" cy="35" r="2.5" fill="#e8251a" stroke="#fff" stroke-width="1.5"/></svg>';
+function markXY(c) {
+  gXY.clearLayers(); xyMark = c;
+  const ll = toLL(c.x, c.y);
+  L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'xyCross', html: CROSS, iconSize: [70, 70], iconAnchor: [35, 35] }) }).addTo(gXY);
+  L.marker(ll, { interactive: false, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: 'xyPin', html: PIN, iconSize: [44, 60], iconAnchor: [22, 58] }) }).addTo(gXY);
+  $('#xyTxt').textContent = `X ${fmt(c.x)} · Y ${fmt(c.y)}`; $('#xyChip').style.display = 'flex';
+}
+function clearXY() { gXY.clearLayers(); xyMark = null; $('#xyChip').style.display = 'none'; if (sheetMode === 'point' && $('#sc [data-clrxy]')) closeSheet(); }
 function goXY(c) {
   const ll = toLL(c.x, c.y), latlng = L.latLng(ll[0], ll[1]);
   map.setView(ll, Math.max(map.getZoom(), 19));
   const f = findAt(c.x, c.y);
-  if (f) { showParcel(f, [c.x, c.y]); gPt.clearLayers(); L.circleMarker(latlng, { radius: 8, color: '#fff', weight: 3, fillColor: '#111', fillOpacity: 1, interactive: false }).addTo(gPt); }
+  if (f) showParcel(f, [c.x, c.y]);
   else showPoint(c.x, c.y, latlng, 'Point recherché');
+  markXY(c);
 }
 const res = $('#res'), q = $('#q'); let lastXY = null;
 function search() {
@@ -327,6 +341,10 @@ res.addEventListener('click', e => {
 });
 document.querySelectorAll('.chip').forEach(c => c.addEventListener('click', () => { S.filt = c.dataset.n; save(); document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x === c)); search(); }));
 document.querySelectorAll('.chip').forEach(x => x.setAttribute('aria-pressed', x.dataset.n === S.filt));
+
+/* ---------- Repère : pastille ---------- */
+$('#xyGo').onclick = () => { if (xyMark) goXY(xyMark); };
+$('#xyClr').onclick = clearXY;
 
 /* ---------- Clic carte ---------- */
 map.on('click', e => {
