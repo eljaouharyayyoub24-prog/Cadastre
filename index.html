@@ -164,7 +164,7 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
   <button class="fb" id="bFit" aria-label="Voir toutes les parcelles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 </div>
 
-<div id="sheet" aria-live="polite"><div class="shead"><button class="grip" id="sGrip" aria-label="Réduire ou agrandir la fiche"></button><button id="sX" aria-label="Fermer la fiche">×</button></div><div id="sc"></div></div>
+<div id="sheet" aria-live="polite"><div class="shead"><button class="grip" id="sGrip" aria-label="Réduire ou agrandir la fiche"></button><button id="sX" data-close aria-label="Fermer la fiche">×</button></div><div id="sc"></div></div>
 <div id="demo">Démo — parcelles fictives</div>
 <div id="xyChip" role="group" aria-label="Point recherché"><button id="xyGo" aria-label="Revenir au point recherché"><i></i><span id="xyTxt"></span></button><button id="xyClr" aria-label="Effacer le repère">×</button></div>
 
@@ -235,7 +235,7 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
 <div id="toast" role="status"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
-<script src="lambert.js"></script>
-<script src="app.js"></script>
+<script src="lambert.js?v=10"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>
