@@ -539,9 +539,12 @@ async function importFiles(files, msg) {
   if (!files.length) return;
   msg.textContent = 'Lecture…';
   let nP = 0, nB = 0, skip = 0, noNum = 0; const err = [];
-  for (const file of files) {
+  // Lire tous les fichiers tout de suite : l'iPhone peut effacer sa copie temporaire pendant le traitement d'un gros fichier
+  const texts = await Promise.all(files.map(f => f.text().catch(x => x)));
+  for (const [k, file] of files.entries()) {
     try {
-      const r = parseGeoJSON(JSON.parse(await file.text()), file.name);
+      if (texts[k] instanceof Error) throw new Error('fichier illisible, choisissez-le à nouveau seul (' + texts[k].message + ')');
+      const r = parseGeoJSON(JSON.parse(texts[k]), file.name); texts[k] = null;
       if (!r.out.length && !r.pts.length) { err.push(`${file.name} : aucune parcelle ni point`); continue; }
       if (isDemo) { P = []; B = []; isDemo = false; }
       P = P.filter(f => f.src !== file.name).concat(r.out); B = B.filter(p => p.src !== file.name).concat(r.pts);
