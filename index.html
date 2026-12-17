@@ -112,6 +112,16 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
 #pv.open{display:grid}#pv img{max-width:100%;max-height:100%;object-fit:contain}
 #offBar{height:10px;border-radius:5px;background:var(--line);overflow:hidden;display:none;margin:8px 0}#offBar div{height:100%;width:0;background:var(--gps)}
 .btn:disabled{opacity:.45}
+/* Couches */
+.seg{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 4px}
+.seg button{flex:1 1 auto;border:1px solid var(--line);background:none;border-radius:10px;min-height:44px;padding:0 12px;font-weight:600}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lh{font-size:18px;margin:16px 0 6px}
+.file{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--line);padding:4px 0}
+.file .chk{flex:1;margin:0}.file .btn{padding:6px 10px;min-height:40px}
+.file span,.cats span{display:flex;flex-direction:column;overflow-wrap:anywhere}.file small,.cats small{color:var(--mute);font-weight:400}
+.cats .chk span{display:inline}
+.sw{width:14px;height:14px;border-radius:4px;flex:none;border:1px solid #fff8}
 /* Repère de recherche */
 .xyPin,.xyCross{background:none;border:0;pointer-events:none}
 .xyPin svg{filter:drop-shadow(0 3px 3px #0007)}
@@ -145,7 +155,7 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
 
 <div id="fab">
   <button class="fb" id="bGps" data-on="false" aria-label="Ma position GPS"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg></button>
-  <button class="fb" id="bBase" aria-label="Changer le fond de carte"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></button>
+  <button class="fb" id="bBase" aria-label="Couches et fichiers"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5 9-5Z"/><path d="m3 13 9 5 9-5"/></svg></button>
   <button class="fb" id="bMes" data-on="false" aria-label="Mesurer une distance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/></svg></button>
   <button class="fb" id="bFit" aria-label="Voir toutes les parcelles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 </div>
@@ -161,10 +171,9 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
   <div class="stat"><b id="sN">0 parcelle</b><span id="sD">Aucune donnée chargée</span></div>
 
   <h3>Importer des parcelles</h3>
-  <p class="note" style="margin-top:0">Fichiers GeoJSON exportés de QGIS : parcelles (polygones) et bornes ou points. Les données restent sur ce téléphone : rien n'est envoyé sur Internet.</p>
+  <p class="note" style="margin-top:0">Fichiers GeoJSON exportés de QGIS : parcelles (polygones) et bornes ou points. Vous pouvez en choisir plusieurs à la fois ; chaque fichier devient une couche (bouton Couches sur la carte). Les données restent sur ce téléphone : rien n'est envoyé sur Internet.</p>
   <label for="fCrs">Système de coordonnées du fichier</label>
   <select id="fCrs"><option value="auto">Détection automatique</option><option value="4326">WGS84 (EPSG:4326)</option><option value="26191">Lambert Nord Maroc (EPSG:26191)</option><option value="26192">Lambert Sud Maroc (EPSG:26192)</option></select>
-  <label class="chk"><input type="checkbox" id="fAdd"> Ajouter aux parcelles déjà chargées</label>
   <div class="row"><label class="btn pri" for="fIn" style="margin:0">Choisir un fichier…</label><input id="fIn" type="file" multiple hidden><button class="btn" id="bDemo">Charger la démo</button><button class="btn red" id="bClear">Tout effacer</button></div>
   <p class="note" id="fMsg"></p>
 
