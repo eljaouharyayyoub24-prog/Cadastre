@@ -52,7 +52,9 @@ function ringLen(r) { let s = 0; for (let i = 0, n = r.length; i < n; i++) { con
 function ringCent(r) { let A = 0, cx = 0, cy = 0; for (let i = 0, n = r.length; i < n; i++) { const a = r[i], b = r[(i + 1) % n], f = a[0] * b[1] - b[0] * a[1]; A += f; cx += (a[0] + b[0]) * f; cy += (a[1] + b[1]) * f; } if (!A) return r[0]; return [cx / (3 * A), cy / (3 * A)]; }
 function inRing(x, y, r) { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const a = r[i], b = r[j]; if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c; }
 function inParc(f, x, y) { if (x < f.bb[0] || x > f.bb[2] || y < f.bb[1] || y > f.bb[3]) return false; return f.polys.some(p => inRing(x, y, p[0]) && !p.slice(1).some(h => inRing(x, y, h))); }
-const visible = f => S['v' + f.nat] !== false;
+const hid = o => !!(S.hide && S.hide[o.src || '']);
+const visible = f => S['v' + f.nat] !== false && !hid(f);
+const bVis = p => S.vB && !hid(p);
 function findAt(x, y) { const hits = P.filter(f => visible(f) && inParc(f, x, y)); hits.sort((a, b) => a.area - b.area); return hits[0] || null; }
 
 function finish(f) {
@@ -106,13 +108,13 @@ function parseGeoJSON(gj, fname) {
     const g = f.geometry; if (!g) { skip++; continue; }
     if (g.type === 'Point' || g.type === 'MultiPoint') {
       const list = g.type === 'Point' ? [g.coordinates] : g.coordinates, pr = f.properties || {};
-      list.forEach((c, i) => { const [x, y] = conv(c); if (isFinite(x) && isFinite(y)) pts.push({ x, y, name: ptName(pr) + (list.length > 1 ? '.' + (i + 1) : ''), props: pr }); });
+      list.forEach((c, i) => { const [x, y] = conv(c); if (isFinite(x) && isFinite(y)) pts.push({ x, y, name: ptName(pr) + (list.length > 1 ? '.' + (i + 1) : ''), props: pr, src: fname || '' }); });
       continue;
     }
     const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : null;
     if (!polys) { skip++; continue; }
     const a = attrs(f.properties || {}, hint);
-    const p = finish({ ...a, props: f.properties || {}, polys: polys.map(pl => pl.map(r => r.map(conv))) });
+    const p = finish({ ...a, src: fname || '', props: f.properties || {}, polys: polys.map(pl => pl.map(r => r.map(conv))) });
     if (p.polys.length) out.push(p); else skip++;
   }
   return { out, pts, skip, crs };
@@ -153,7 +155,7 @@ function drawAll() {
 }
 function drawPts() {
   gB.clearLayers(); gN.clearLayers();
-  if (S.vB) for (const p of B) L.circleMarker(toLL(p.x, p.y), { renderer: rend, interactive: false, radius: 4.5, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(gB);
+  for (const p of B) if (bVis(p)) L.circleMarker(toLL(p.x, p.y), { renderer: rend, interactive: false, radius: 4.5, color: '#111', weight: 2, fillColor: '#fff', fillOpacity: 1 }).addTo(gB);
   if (S.vN) for (const n of N) L.circleMarker(toLL(n.x, n.y), { renderer: rend, interactive: false, radius: 7, color: '#fff', weight: 2.5, fillColor: '#ff6d00', fillOpacity: 1 }).addTo(gN);
 }
 function drawLabels() {
@@ -171,6 +173,7 @@ function drawLabels() {
   if (S.vB && map.getZoom() >= 18) {
     let k = 0;
     for (const p of B) {
+      if (hid(p)) continue;
       const ll = toLL(p.x, p.y); if (!b.contains(ll)) continue; if (++k > 300) break;
       L.marker(ll, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'lbl blbl', html: `<span>${esc(p.name)}</span>`, iconSize: null }) }).addTo(gLbl);
     }
@@ -180,7 +183,7 @@ function drawLabels() {
 function nearPt(latlng) {
   const c = map.latLngToContainerPoint(latlng); let best = null, bd = 16;
   const test = (list, kind) => { for (const o of list) { const p = map.latLngToContainerPoint(toLL(o.x, o.y)), d = Math.hypot(p.x - c.x, p.y - c.y); if (d < bd) { bd = d; best = { kind, o }; } } };
-  if (S.vB) test(B, 'b');
+  if (S.vB) test(B.filter(p => !hid(p)), 'b');
   if (S.vN) test(N, 'n');
   return best;
 }
@@ -329,7 +332,7 @@ function search() {
   }
   if (S.filt !== '*') hits = hits.filter(f => f.nat === S.filt);
   const tot = hits.length; hits = hits.slice(0, 50);
-  const ns = norm(s), bh = S.vB ? B.filter(p => norm(p.name).startsWith(ns) || norm(p.name).includes(ns)).slice(0, 20) : [];
+  const ns = norm(s), bh = S.vB ? B.filter(p => !hid(p)).filter(p => norm(p.name).startsWith(ns) || norm(p.name).includes(ns)).slice(0, 20) : [];
   res.innerHTML = (hits.length || bh.length) ? hits.map((f, i) => `<button role="option" data-i="${P.indexOf(f)}"><span>${tag(f.nat)} <span class="n">${esc(f.lab)}</span></span><small>${fmt(f.area, 0)} m²</small></button>`).join('') + bh.map(p => `<button role="option" data-b="${B.indexOf(p)}"><span><span class="tag" style="background:#111">B</span> <span class="n">${esc(p.name)}</span></span><small>Borne / point</small></button>`).join('') + (tot > 50 ? `<p>${tot - 50} autres résultats, précisez la recherche.</p>` : '') : '<p>Aucun résultat.</p>';
 }
 q.addEventListener('input', search);
@@ -427,7 +430,43 @@ function showMes() {
 /* ---------- Fonds ---------- */
 const order = ['esri', 'esril', 'osm', 'custom'];
 const bNames = { esri: 'Satellite', esril: 'Satellite + noms', osm: 'Plan OpenStreetMap', custom: 'Fond personnalisé' };
-$('#bBase').onclick = () => { let i = order.indexOf(S.base); do { i = (i + 1) % order.length; } while (order[i] === 'custom' && !S.curl); S.base = order[i]; save(); setBase(); $('#base').value = S.base; toast(bNames[S.base]); };
+$('#bBase').onclick = showLayers;
+function fileList() {
+  const m = new Map();
+  for (const f of P) { const k = f.src || ''; const o = m.get(k) || { p: 0, b: 0 }; o.p++; m.set(k, o); }
+  for (const p of B) { const k = p.src || ''; const o = m.get(k) || { p: 0, b: 0 }; o.b++; m.set(k, o); }
+  return [...m.entries()];
+}
+function showLayers() {
+  sheetMode = 'layers'; sel = null; gSel.clearLayers();
+  const c = { T: 0, R: 0, DA: 0, '?': 0 }; P.forEach(f => c[f.nat]++);
+  const files = fileList();
+  const cat = [['vT', 'Titres fonciers (T)', COL.T, c.T], ['vR', 'Réquisitions (R)', COL.R, c.R], ['vDA', 'DA', COL.DA, c.DA], ['vB', 'Bornes / points', '#111', B.length], ['vN', 'Notes de terrain', '#ff6d00', N.length], ['vL', 'Étiquettes des numéros', '#888', null]];
+  openSheet(`<h2>Couches</h2><p class="sub">${isDemo ? 'Données de démonstration fictives' : files.length + ' fichier(s) chargé(s)'}</p>
+    <div class="seg" role="group" aria-label="Fond de carte">${order.filter(k => k !== 'custom' || S.curl).map(k => `<button data-base="${k}" aria-pressed="${S.base === k}">${esc(bNames[k])}</button>`).join('')}</div>
+    <h3 class="lh">Fichiers</h3>
+    <div class="files">${files.length ? files.map(([k, o], i) => `<div class="file"><label class="chk"><input type="checkbox" data-src="${i}" ${hid({ src: k }) ? '' : 'checked'}><span><b>${esc(k || (isDemo ? 'Démo' : 'Données importées'))}</b><small>${o.p ? o.p.toLocaleString('fr-FR') + ' parcelle(s)' : ''}${o.p && o.b ? ' · ' : ''}${o.b ? o.b.toLocaleString('fr-FR') + ' borne(s) / point(s)' : ''}</small></span></label><button class="btn" data-fit="${i}">Voir</button><button class="btn red" data-rm="${i}">Retirer</button></div>`).join('') : '<p class="note">Aucun fichier. Ajoutez vos fichiers GeoJSON exportés de QGIS (titres, bornes…).</p>'}</div>
+    <div class="row"><label class="btn pri" for="fIn2">+ Ajouter des fichiers</label><input id="fIn2" type="file" multiple hidden></div>
+    <p class="note" id="fMsg2">Astuce : sélectionnez titre et borne en une fois (appui long sur le premier fichier, puis touchez le second). Un fichier déjà chargé avec le même nom est remplacé par la nouvelle version.</p>
+    <h3 class="lh">Affichage</h3>
+    <div class="cats">${cat.map(([k, t, col, n]) => `<label class="chk"><input type="checkbox" data-v="${k}" ${S[k] ? 'checked' : ''}><i class="sw" style="background:${col}"></i><span>${t}${n != null ? ` <small>(${n.toLocaleString('fr-FR')})</small>` : ''}</span></label>`).join('')}</div>
+    <div class="row"><button class="btn" data-close>Fermer</button></div>`);
+  sc.querySelectorAll('[data-base]').forEach(b => b.onclick = () => { S.base = b.dataset.base; save(); setBase(); $('#base').value = S.base; showLayers(); });
+  sc.querySelectorAll('[data-v]').forEach(i => i.onchange = () => { S[i.dataset.v] = i.checked; save(); drawAll(); });
+  sc.querySelectorAll('[data-src]').forEach(i => i.onchange = () => { const k = files[+i.dataset.src][0]; S.hide = S.hide || {}; if (i.checked) delete S.hide[k]; else S.hide[k] = true; save(); drawAll(); });
+  sc.querySelectorAll('[data-fit]').forEach(b => b.onclick = () => {
+    const k = files[+b.dataset.fit][0], list = P.filter(f => (f.src || '') === k).concat(B.filter(p => (p.src || '') === k).map(p => ({ bb: [p.x, p.y, p.x, p.y] })));
+    if (list.length) map.fitBounds(bboxLL(list), { padding: [30, 30], maxZoom: 19 });
+  });
+  sc.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Confirmer'; return; }
+    const k = files[+b.dataset.rm][0];
+    P = P.filter(f => (f.src || '') !== k); B = B.filter(p => (p.src || '') !== k); if (S.hide) delete S.hide[k];
+    if (!P.length && !B.length) isDemo = false;
+    save(); await persist(); drawAll(); showLayers(); toast('Fichier retiré de l\'application');
+  });
+  $('#fIn2').onchange = async e => { const n = await importFiles([...e.target.files], $('#fMsg2')); e.target.value = ''; if (n) showLayers(); };
+}
 $('#bFit').onclick = fitAll;
 
 /* ---------- Panneau ---------- */
@@ -466,27 +505,32 @@ $('#curl').onchange = e => { S.curl = e.target.value.trim(); save(); if (S.base 
 $('#zmax').onchange = e => { S.zmax = +e.target.value; save(); offEstimate(); };
 
 async function persist() {
-  try { await DB.set('parcels', { zone: S.zone, demo: isDemo, P: P.map(({ nat, num, ind, cpl, props, polys }) => ({ nat, num, ind, cpl, props, polys })), B }); }
+  try { await DB.set('parcels', { zone: S.zone, demo: isDemo, P: P.map(({ nat, num, ind, cpl, props, polys, src }) => ({ nat, num, ind, cpl, props, polys, src })), B }); }
   catch (e) { toast('Stockage local indisponible : les données seront perdues à la fermeture'); }
 }
-$('#fIn').onchange = async e => {
-  const files = [...e.target.files]; if (!files.length) return;
-  const msg = $('#fMsg'); msg.textContent = 'Lecture…';
-  let add = [], addB = [], skip = 0, err = [];
+// Import : chaque fichier est une couche. Réimporter un fichier du même nom remplace son ancienne version ; les autres fichiers restent.
+async function importFiles(files, msg) {
+  if (!files.length) return;
+  msg.textContent = 'Lecture…';
+  let nP = 0, nB = 0, skip = 0, noNum = 0; const err = [];
   for (const file of files) {
-    try { const r = parseGeoJSON(JSON.parse(await file.text()), file.name); add = add.concat(r.out); addB = addB.concat(r.pts); skip += r.skip; }
-    catch (x) { err.push(`${file.name} : ${x.message}`); }
+    try {
+      const r = parseGeoJSON(JSON.parse(await file.text()), file.name);
+      if (!r.out.length && !r.pts.length) { err.push(`${file.name} : aucune parcelle ni point`); continue; }
+      if (isDemo) { P = []; B = []; isDemo = false; }
+      P = P.filter(f => f.src !== file.name).concat(r.out); B = B.filter(p => p.src !== file.name).concat(r.pts);
+      if (S.hide) delete S.hide[file.name];
+      nP += r.out.length; nB += r.pts.length; skip += r.skip; noNum += r.out.filter(f => !f.num).length;
+    } catch (x) { err.push(`${file.name} : ${x.message}`); }
   }
-  // Ajouter : on complète. Sinon : chaque type présent dans le fichier (parcelles, points) remplace l'existant du même type.
-  if (isDemo && (add.length || addB.length)) { P = []; B = []; }
-  if ($('#fAdd').checked) { P = P.concat(add); B = B.concat(addB); }
-  else { if (add.length) P = add; if (addB.length) B = addB; }
-  if (add.length || addB.length) isDemo = false; e.target.value = '';
-  const noNum = add.filter(f => !f.num).length;
-  msg.textContent = `${add.length} parcelle(s) et ${addB.length} borne(s) / point(s) importé(s)` + (skip ? `, ${skip} entité(s) ignorée(s) (lignes)` : '') + (noNum ? `. ${noNum} parcelle(s) sans numéro reconnu : vérifiez les noms de champs (nature, numero, indice).` : '.') + (err.length ? ' Erreurs : ' + err.join(' ; ') : '');
-  await persist(); stat(); drawAll(); if (add.length || addB.length) { panel.classList.remove('open'); fitAll(); }
-};
-$('#bDemo').onclick = async () => { P = demo(); B = demoB(); isDemo = true; if (S.zone !== 26191) { S.zone = 26191; LZ = Lambert.make(26191); save(); syncForm(); } await persist(); panel.classList.remove('open'); drawAll(); fitAll(); };
+  save();
+  msg.textContent = `${nP.toLocaleString('fr-FR')} parcelle(s) et ${nB.toLocaleString('fr-FR')} borne(s) / point(s) importé(s)` + (skip ? `, ${skip} entité(s) ignorée(s) (lignes)` : '') + (noNum ? `. ${noNum} parcelle(s) sans numéro reconnu : vérifiez les noms de champs (nature, numero, indice).` : '.') + (err.length ? ' Erreurs : ' + err.join(' ; ') : '');
+  await persist(); stat(); drawAll();
+  if (nP || nB) { toast(msg.textContent); panel.classList.remove('open'); fitAll(); }
+  return nP + nB;
+}
+$('#fIn').onchange = async e => { await importFiles([...e.target.files], $('#fMsg')); e.target.value = ''; };
+$('#bDemo').onclick = async () => { P = demo().map(f => (f.src = 'Démo', f)); B = demoB().map(p => (p.src = 'Démo', p)); isDemo = true; if (S.zone !== 26191) { S.zone = 26191; LZ = Lambert.make(26191); save(); syncForm(); } await persist(); panel.classList.remove('open'); drawAll(); fitAll(); };
 $('#bClear').onclick = () => {
   const b = $('#bClear');
   if (b.dataset.sure) { P = []; B = []; isDemo = false; persist(); stat(); drawAll(); closeSheet(); b.textContent = 'Tout effacer'; delete b.dataset.sure; toast('Données effacées'); }
