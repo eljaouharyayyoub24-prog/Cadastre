@@ -1,5 +1,5 @@
 /* Service worker : application hors connexion + images de fond (consultées ou téléchargées) */
-const APP = 'cad-app-v2', TILES = 'cad-tiles-v1', MAXT = 25000;
+const APP = 'cad-app-v3', TILES = 'cad-tiles-v1', MAXT = 25000;
 const SHELL = ['./', 'index.html', 'app.js', 'lambert.js', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 const CDN = ['https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css', 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => Promise.allSettled([...SHELL, ...CDN].map(u => c.add(u)))).then(() => self.skipWaiting())));
@@ -20,7 +20,8 @@ self.addEventListener('fetch', e => {
   }
   // fichiers de l'application : réseau d'abord (mises à jour immédiates), cache si hors connexion
   if (u.origin === location.origin) {
-    e.respondWith(fetch(r).then(res => { if (res.ok) { const cl = res.clone(); caches.open(APP).then(c => c.put(r.mode === 'navigate' ? 'index.html' : r, cl)); } return res; })
+    // no-cache : toujours revalider auprès du serveur (sinon le cache HTTP garde l'ancienne version ~10 min)
+    e.respondWith(fetch(r.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => { if (res.ok) { const cl = res.clone(); caches.open(APP).then(c => c.put(r.mode === 'navigate' ? 'index.html' : r, cl)); } return res; })
       .catch(() => caches.match(r.mode === 'navigate' ? 'index.html' : r, { ignoreSearch: true })));
     return;
   }
