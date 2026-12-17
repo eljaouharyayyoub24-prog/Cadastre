@@ -52,7 +52,11 @@ button{cursor:pointer}
 /* Fiche du bas */
 #sheet{position:fixed;z-index:1001;left:0;right:0;bottom:0;max-height:62vh;overflow:auto;background:var(--panel);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:18px 18px 0 0;box-shadow:0 -6px 24px #0005;padding:8px calc(env(safe-area-inset-right) + 16px) calc(env(safe-area-inset-bottom) + 16px) calc(env(safe-area-inset-left) + 16px);transform:translateY(110%);transition:transform .22s ease}
 #sheet.open{transform:none}
-#sheet .grip{width:40px;height:5px;border-radius:3px;background:var(--line);margin:2px auto 8px}
+#sheet .shead{position:sticky;top:-8px;z-index:3;height:40px;margin:-8px -16px 4px;display:flex;align-items:center;justify-content:center;background:var(--panel);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border-radius:18px 18px 0 0;touch-action:none}
+#sheet .grip{width:120px;height:40px;border:0;padding:0;background:linear-gradient(var(--line),var(--line)) center/44px 5px no-repeat;border-radius:3px}
+#sX{position:absolute;right:calc(env(safe-area-inset-right) + 10px);top:4px;width:40px;height:40px;border-radius:50%;border:0;background:var(--line);color:var(--ink);font-size:26px;line-height:1;display:grid;place-items:center;padding:0 0 3px}
+#sheet.peek{transform:translateY(calc(100% - 118px - env(safe-area-inset-bottom)));overflow:hidden}
+#sheet.drag{transition:none}
 #sheet h2{margin:0;font-size:30px;line-height:1.05;font-weight:800;letter-spacing:-.01em}
 #sheet .sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
 .big{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin:10px 0}
@@ -160,7 +164,7 @@ textarea{width:100%;font:inherit;font-size:16px;padding:10px 12px;border-radius:
   <button class="fb" id="bFit" aria-label="Voir toutes les parcelles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 </div>
 
-<div id="sheet" aria-live="polite"><div class="grip"></div><div id="sc"></div></div>
+<div id="sheet" aria-live="polite"><div class="shead"><button class="grip" id="sGrip" aria-label="Réduire ou agrandir la fiche"></button><button id="sX" aria-label="Fermer la fiche">×</button></div><div id="sc"></div></div>
 <div id="demo">Démo — parcelles fictives</div>
 <div id="xyChip" role="group" aria-label="Point recherché"><button id="xyGo" aria-label="Revenir au point recherché"><i></i><span id="xyTxt"></span></button><button id="xyClr" aria-label="Effacer le repère">×</button></div>
 
