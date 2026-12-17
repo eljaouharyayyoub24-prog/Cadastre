@@ -203,8 +203,8 @@ function fitAll() {
 /* ---------- Fiche ---------- */
 const sheet = $('#sheet'), sc = $('#sc');
 let sel = null;
-function openSheet(h) { sc.innerHTML = h; sheet.classList.add('open'); sheet.scrollTop = 0; }
-function closeSheet() { sheet.classList.remove('open'); sel = null; gSel.clearLayers(); gPt.clearLayers(); sheetMode = null; }
+function openSheet(h) { sc.innerHTML = h; sheet.classList.remove('peek'); sheet.classList.add('open'); sheet.scrollTop = 0; }
+function closeSheet() { sheet.classList.remove('open', 'peek'); sel = null; gSel.clearLayers(); gPt.clearLayers(); sheetMode = null; }
 let sheetMode = null;
 
 function contenance(m2) {
@@ -271,6 +271,32 @@ function showPoint(x, y, latlng, title) {
   sc.querySelector('[data-note]').onclick = () => noteEditor({ par: '', x, y, back: () => showPoint(x, y, latlng, title) });
 }
 sheet.addEventListener('click', e => { if (e.target.closest('[data-close]')) closeSheet(); });
+/* Fiche : croix, toucher la barre pour réduire / agrandir, glisser vers le bas pour réduire puis fermer */
+const setPeek = v => { sheet.classList.toggle('peek', v); sheet.scrollTop = 0; };
+$('#sX').onclick = closeSheet;
+$('#sGrip').onclick = () => setPeek(!sheet.classList.contains('peek'));
+{
+  let y0 = null, dy = 0, base = 0;
+  sheet.addEventListener('touchstart', e => {
+    if (!sheet.classList.contains('open') || e.target.closest('#sX')) return;
+    const head = e.target.closest('.shead'), peek = sheet.classList.contains('peek');
+    if (!head && !peek && sheet.scrollTop > 0) return;
+    y0 = e.touches[0].clientY; dy = 0; base = peek ? sheet.offsetHeight - 118 : 0;
+  }, { passive: true });
+  sheet.addEventListener('touchmove', e => {
+    if (y0 == null) return;
+    dy = e.touches[0].clientY - y0;
+    const t = Math.max(0, base + dy);
+    if (t > 0 || base > 0) { sheet.classList.add('drag'); sheet.style.transform = `translateY(${t}px)`; }
+  }, { passive: true });
+  sheet.addEventListener('touchend', () => {
+    if (y0 == null) return;
+    const peek = sheet.classList.contains('peek'); y0 = null;
+    sheet.classList.remove('drag'); sheet.style.transform = '';
+    if (!peek) { if (dy > 160) closeSheet(); else if (dy > 50) setPeek(true); }
+    else { if (dy < -40) setPeek(false); else if (dy > 50) closeSheet(); }
+  });
+}
 
 /* ---------- Recherche ---------- */
 // Coordonnées saisies : "410462.54 195539.54", "410462,54 ; 195539,54", "X=410462.54 Y=195539.54", "32.3365, -6.3505" (lat, lon)
