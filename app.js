@@ -540,10 +540,11 @@ async function importFiles(files, msg) {
   msg.textContent = 'Lecture…';
   let nP = 0, nB = 0, skip = 0, noNum = 0; const err = [];
   // Lire tous les fichiers tout de suite : l'iPhone peut effacer sa copie temporaire pendant le traitement d'un gros fichier
-  const texts = await Promise.all(files.map(f => f.text().catch(x => x)));
+  const MAXMB = 150;
+  const texts = await Promise.all(files.map(f => f.size > MAXMB * 1048576 ? Promise.resolve(new Error(`fichier trop volumineux (${Math.round(f.size / 1048576)} Mo, maximum ${MAXMB} Mo sur téléphone). Dans QGIS, réexportez-le avec seulement les champs utiles, COORDINATE_PRECISION = 2 et uniquement votre zone de travail`)) : f.text().catch(x => x)));
   for (const [k, file] of files.entries()) {
     try {
-      if (texts[k] instanceof Error) throw new Error('fichier illisible, choisissez-le à nouveau seul (' + texts[k].message + ')');
+      if (texts[k] instanceof Error) throw new Error(/volumineux/.test(texts[k].message) ? texts[k].message : 'fichier illisible, choisissez-le à nouveau seul (' + texts[k].message + ')');
       const r = parseGeoJSON(JSON.parse(texts[k]), file.name); texts[k] = null;
       if (!r.out.length && !r.pts.length) { err.push(`${file.name} : aucune parcelle ni point`); continue; }
       if (isDemo) { P = []; B = []; isDemo = false; }
